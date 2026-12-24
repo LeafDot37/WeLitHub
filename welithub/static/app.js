@@ -1,10 +1,21 @@
+const PDFJS_URL = "/static/vendor/pdfjs/pdf.min.js?v=3";
+const PDFJS_WORKER_URL = "/static/vendor/pdfjs/pdf.worker.min.js?v=3";
+
 let _pdfjsPromise = null;
 async function getPdfJs() {
   if (!_pdfjsPromise) {
-    _pdfjsPromise = import("/static/vendor/pdfjs/pdf.min.mjs").then((mod) => {
-      mod.GlobalWorkerOptions.workerSrc = "/static/vendor/pdfjs/pdf.worker.min.mjs";
-      return mod;
-    });
+    _pdfjsPromise = import(PDFJS_URL)
+      .catch(async () => {
+        const res = await fetch(PDFJS_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${PDFJS_URL}`);
+        const code = await res.text();
+        const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+        return import(blobUrl);
+      })
+      .then((mod) => {
+        mod.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+        return mod;
+      });
   }
   return _pdfjsPromise;
 }

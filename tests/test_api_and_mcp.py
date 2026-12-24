@@ -20,8 +20,8 @@ def test_fastapi_endpoints_and_relay_dispatch(tmp_path: Path, monkeypatch) -> No
     assert r.status_code == 200
     assert r.json()["status"] == "ok"
 
-    # Verify .mjs is served as application/javascript (critical on Windows)
-    rmjs = client.get("/static/vendor/pdfjs/pdf.min.mjs")
+    # Verify vendored PDF.js module is served as application/javascript (critical on Windows)
+    rmjs = client.get("/static/vendor/pdfjs/pdf.min.js")
     assert rmjs.status_code == 200
     assert "javascript" in rmjs.headers.get("content-type", "")
 
