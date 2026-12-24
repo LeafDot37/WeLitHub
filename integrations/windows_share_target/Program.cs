@@ -5,6 +5,7 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Windows.ApplicationModel;
@@ -17,24 +18,76 @@ namespace WeLitHubShareTarget;
 
 internal static class Program
 {
-    private static readonly string DefaultServerUrl =
-        Environment.GetEnvironmentVariable("WELITHUB_URL") ?? "http://127.0.0.1:8765";
-
-    private static string ResolveInboxDir()
+    private static string? FindRepoRoot()
     {
-        var env = Environment.GetEnvironmentVariable("WELITHUB_INBOX_DIR");
-        if (!string.IsNullOrWhiteSpace(env)) return env;
-        // Walk up from app/ to repo root data/inbox
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null)
         {
             if (File.Exists(Path.Combine(dir.FullName, "pyproject.toml")))
             {
-                return Path.Combine(dir.FullName, "data", "inbox");
+                return dir.FullName;
             }
             dir = dir.Parent;
         }
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "WeLitHubInbox");
+        return null;
+    }
+
+    private static (string ServerUrl, string InboxDir) ResolveRuntimeTargets()
+    {
+        string serverUrl = Environment.GetEnvironmentVariable("WELITHUB_URL") ?? "http://127.0.0.1:8765";
+        string? envInbox = Environment.GetEnvironmentVariable("WELITHUB_INBOX_DIR");
+        string? repoRoot = FindRepoRoot();
+
+        string? cfgDataDir = null;
+        if (repoRoot != null)
+        {
+            string cfgPath = Path.Combine(repoRoot, "config.json");
+            if (File.Exists(cfgPath))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(cfgPath, Encoding.UTF8));
+                    var root = doc.RootElement;
+                    if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WELITHUB_URL")))
+                    {
+                        string host = root.TryGetProperty("host", out var h) && h.ValueKind == JsonValueKind.String ? (h.GetString() ?? "127.0.0.1") : "127.0.0.1";
+                        int port = root.TryGetProperty("port", out var p) && p.TryGetInt32(out var pv) ? pv : 8765;
+                        serverUrl = $"http://{host}:{port}";
+                    }
+                    if (root.TryGetProperty("data_dir", out var dd) && dd.ValueKind == JsonValueKind.String)
+                    {
+                        cfgDataDir = dd.GetString();
+                    }
+                }
+                catch
+                {
+                    // Ignore malformed config.json and fall back to defaults
+                }
+            }
+        }
+
+        string inboxDir;
+        if (!string.IsNullOrWhiteSpace(envInbox))
+        {
+            inboxDir = envInbox;
+        }
+        else if (!string.IsNullOrWhiteSpace(cfgDataDir) && repoRoot != null)
+        {
+            string baseData = Path.IsPathRooted(cfgDataDir)
+                ? cfgDataDir
+                : Path.GetFullPath(Path.Combine(repoRoot, cfgDataDir));
+            inboxDir = Path.Combine(baseData, "inbox");
+        }
+        else if (repoRoot != null)
+        {
+            inboxDir = Path.Combine(repoRoot, "data", "inbox");
+        }
+        else
+        {
+            inboxDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "WeLitHubInbox");
+        }
+
+        return (serverUrl, inboxDir);
     }
 
     [STAThread]
@@ -59,25 +112,32 @@ internal static class Program
             return;
         }
 
-        var inbox = ResolveInboxDir();
-        var msg = $"WeLitHub 文献中转接收器已就绪！\n\nWebUI 地址：{DefaultServerUrl}\n本地兜底收件箱：{inbox}\n\n在微信中选择消息 -> 转发 -> 转发到其他应用 -> 选择「WeLitHub 文献中转站」即可直接投递到 WebUI。";
+        var (serverUrl, inbox) = ResolveRuntimeTargets();
+        var msg = $"WeLitHub 文献中转接收器已就绪！\n\nWebUI 地址：{serverUrl}\n本地兜底收件箱：{inbox}\n\n在微信中选择消息 -> 转发 -> 转发到其他应用 -> 选择「WeLitHub 文献中转站」即可直接投递到 WebUI。";
         if (MessageBox.Show(msg + "\n\n是否打开 WebUI？", "WeLitHub 文献中转站", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
         {
-            Process.Start(new ProcessStartInfo(DefaultServerUrl) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(serverUrl) { UseShellExecute = true });
         }
     }
 
-    private static async Task<bool> TryPushToWebUiAsync(string filePath, string fileName)
+    private static async Task<bool> TryPushToWebUiAsync(string serverUrl, string filePath, string fileName)
     {
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
             using var form = new MultipartFormDataContent();
             byte[] bytes = await File.ReadAllBytesAsync(filePath);
             var content = new ByteArrayContent(bytes);
             content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            form.Add(content, "file", fileName);
-            var resp = await client.PostAsync($"{DefaultServerUrl.TrimEnd('/')}/api/relay/upload", form);
+            string ext = Path.GetExtension(fileName);
+            content.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data")
+            {
+                Name = "\"file\"",
+                FileName = $"\"upload{ext}\"",
+                FileNameStar = fileName,
+            };
+            form.Add(content);
+            var resp = await client.PostAsync($"{serverUrl.TrimEnd('/')}/api/relay/upload", form);
             return resp.IsSuccessStatusCode;
         }
         catch
@@ -88,7 +148,7 @@ internal static class Program
 
     private static async Task HandleShareAsync(ShareOperation op)
     {
-        string inbox = ResolveInboxDir();
+        var (serverUrl, inbox) = ResolveRuntimeTargets();
         Directory.CreateDirectory(inbox);
         string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
         var uploadedToWebUi = new List<string>();
@@ -104,6 +164,8 @@ internal static class Program
                 textBuf.AppendLine($"标题: {data.Properties.Title}");
             if (data.Contains(StandardDataFormats.WebLink))
                 textBuf.AppendLine((await data.GetWebLinkAsync()).ToString());
+            if (data.Contains(StandardDataFormats.Uri))
+                textBuf.AppendLine((await data.GetUriAsync()).ToString());
             if (data.Contains(StandardDataFormats.Text))
                 textBuf.AppendLine(await data.GetTextAsync());
 
@@ -120,7 +182,7 @@ internal static class Program
                         {
                             await src.CopyToAsync(dst);
                         }
-                        if (await TryPushToWebUiAsync(destPath, file.Name))
+                        if (await TryPushToWebUiAsync(serverUrl, destPath, file.Name))
                         {
                             uploadedToWebUi.Add(file.Name);
                             File.Delete(destPath);
@@ -138,7 +200,7 @@ internal static class Program
                 string txtName = $"share_{stamp}.txt";
                 string txtPath = Path.Combine(inbox, txtName);
                 await File.WriteAllTextAsync(txtPath, textBuf.ToString(), new UTF8Encoding(false));
-                if (await TryPushToWebUiAsync(txtPath, txtName))
+                if (await TryPushToWebUiAsync(serverUrl, txtPath, txtName))
                 {
                     uploadedToWebUi.Add(txtName);
                     File.Delete(txtPath);
@@ -152,7 +214,7 @@ internal static class Program
             op.ReportCompleted();
 
             string statusMsg = uploadedToWebUi.Count > 0
-                ? $"已直接投递到 WeLitHub WebUI 中转站：\n- {string.Join("\n- ", uploadedToWebUi)}\n\n前往浏览器中转站即可选择 AI 工具并保存。"
+                ? $"已直接投递到 WeLitHub WebUI 中转站：\n- {string.Join("\n- ", uploadedToWebUi)}\n\nWebUI 中转队列将在几秒内自动刷新。"
                 : $"WeLitHub WebUI 未启动，已暂存到本地收件箱：\n- {string.Join("\n- ", savedLocally)}\n\n下次启动 WebUI 时会自动导入中转站。";
             MessageBox.Show(statusMsg, "WeLitHub 文献中转站", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }

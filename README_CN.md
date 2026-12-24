@@ -80,7 +80,7 @@ powershell -ExecutionPolicy Bypass -File integrations\windows_share_target\regis
     "welithub": {
       "command": "python",
       "args": ["-m", "welithub.mcp_server"],
-      "cwd": "D:\\WeLitHub"
+      "cwd": "C:\\path\\to\\WeLitHub"
     }
   }
 }

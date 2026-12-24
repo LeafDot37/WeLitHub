@@ -18,6 +18,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "port": 8765,
     "data_dir": "./data",
     "zotero_data_dir": "",
+    "auto_save_on_share": False,
     "default_ai_provider": "deepseek",
     "ai_providers": [
         {

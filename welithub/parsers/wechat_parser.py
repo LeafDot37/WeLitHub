@@ -11,9 +11,10 @@ from pathlib import Path
 
 import requests
 
-# Matches WeChat 4.x merged export headers: "·陈斌(Bin Chen)" followed by "2026年12月19日 12:51"
+# Matches WeChat 4.x merged export headers: "·Alice(Alice Smith)" followed by "2026年12月19日 12:51"
 WECHAT4_SENDER_RE = re.compile(r"^·(?P<sender>.{1,40})$")
 WECHAT4_TIME_RE = re.compile(r"^\d{4}年\d{1,2}月\d{1,2}日\s+\d{1,2}:\d{2}(?::\d{2})?$")
+DATE_ONLY_RE = re.compile(r"^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$")
 LEGACY_HEADER_RE = re.compile(
     r"^(?P<sender>[\u4e00-\u9fffA-Za-z0-9_\-\.\s\(\)]{1,32}?)"
     r"(?:\s+(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}\s+)?\d{1,2}:\d{2}(?::\d{2})?|\s*[:：])\s*$"
@@ -69,17 +70,19 @@ def _split_chat_blocks(text: str) -> list[tuple[str, str]]:
             i += 2
             continue
         ml = LEGACY_HEADER_RE.match(s)
-        if ml and not s.startswith("http"):
-            if cur_lines:
-                blocks.append((cur_sender, cur_lines))
-            cur_sender = ml.group("sender").strip()
-            cur_lines = []
-            i += 1
-            continue
+        if ml and not s.startswith("http") and not DATE_ONLY_RE.match(s):
+            cand_l = ml.group("sender").strip()
+            if not DATE_ONLY_RE.match(cand_l):
+                if cur_lines:
+                    blocks.append((cur_sender, cur_lines))
+                cur_sender = cand_l
+                cur_lines = []
+                i += 1
+                continue
         mi = INLINE_SENDER_RE.match(s)
         if mi and not s.startswith(("http", "https", "DOI", "arXiv")):
             cand = mi.group("sender").strip()
-            if len(cand) <= 14 and not any(w in cand for w in ("标题", "链接", "摘要", "来源", "题目")):
+            if len(cand) <= 14 and not DATE_ONLY_RE.match(cand) and not any(w in cand for w in ("标题", "链接", "摘要", "来源", "题目")):
                 if cur_lines:
                     blocks.append((cur_sender, cur_lines))
                 cur_sender = cand
@@ -99,7 +102,7 @@ def inspect_article_page(url: str) -> tuple[str, str, str]:
     try:
         r = requests.get(
             url,
-            timeout=10,
+            timeout=6,
             headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
         )
         if r.status_code != 200:
@@ -204,7 +207,8 @@ def parse_uploaded_payload(
     """Parse an uploaded .zip (WeChat share), .txt/.md, or .pdf file."""
     suf = Path(filename).suffix.lower()
     group = Path(filename).stem
-    if suf == ".zip":
+    is_zip = suf == ".zip" or data[:4] in (b"PK\x03\x04", b"PK\x05\x06")
+    if is_zip:
         extract_dir.mkdir(parents=True, exist_ok=True)
         pdfs: dict[str, str] = {}
         chat_texts: list[str] = []
@@ -228,7 +232,7 @@ def parse_uploaded_payload(
             pdf_attachments=pdfs,
         )
 
-    if suf == ".pdf":
+    if suf == ".pdf" or data.lstrip()[:5] == b"%PDF-":
         extract_dir.mkdir(parents=True, exist_ok=True)
         dest = extract_dir / Path(filename).name
         dest.write_bytes(data)

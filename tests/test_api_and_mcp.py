@@ -20,6 +20,11 @@ def test_fastapi_endpoints_and_relay_dispatch(tmp_path: Path, monkeypatch) -> No
     assert r.status_code == 200
     assert r.json()["status"] == "ok"
 
+    # Verify .mjs is served as application/javascript (critical on Windows)
+    rmjs = client.get("/static/vendor/pdfjs/pdf.min.mjs")
+    assert rmjs.status_code == 200
+    assert "javascript" in rmjs.headers.get("content-type", "")
+
     # Folder CRUD
     rf = client.post("/api/folders", json={"name": "EvoSafety"})
     assert rf.status_code == 200
@@ -29,8 +34,8 @@ def test_fastapi_endpoints_and_relay_dispatch(tmp_path: Path, monkeypatch) -> No
     ring = client.post(
         "/api/relay/ingest",
         json={
-            "raw_text": "陈斌: AgentDojo benchmark https://arxiv.org/abs/2406.13352",
-            "sender_filter": "陈斌",
+            "raw_text": "Alice: AgentDojo benchmark https://arxiv.org/abs/2406.13352",
+            "sender_filter": "Alice",
             "target_ai": "ide_queue",
             "target_folder_id": fid,
         },
@@ -83,6 +88,24 @@ def test_fastapi_endpoints_and_relay_dispatch(tmp_path: Path, monkeypatch) -> No
     )
     assert rcomp.status_code == 200
     assert "[WeLitHub ->" in rcomp.json()["message"]["content"]
+
+    # Upload with RFC-2047 encoded filename (as sent by .NET HttpClient)
+    import io, zipfile
+    from email.header import Header
+
+    zbuf = io.BytesIO()
+    with zipfile.ZipFile(zbuf, "w") as zf:
+        zf.writestr("聊天记录.txt", "·Alice\n2026年12月21日 12:00\n[链接] Demo https://arxiv.org/abs/2210.03629\n")
+    encoded_name = Header("聊天记录_20261225.zip", "utf-8").encode()
+    rup = client.post(
+        "/api/relay/upload",
+        files={"file": (encoded_name, zbuf.getvalue(), "application/octet-stream")},
+        data={"fetch_web_hints": "false"},
+    )
+    assert rup.status_code == 200
+    assert rup.json()["title"] == "聊天记录_20261225.zip"
+    assert len(rup.json()["tasks"]) == 1
+    assert rup.json()["tasks"][0]["arxiv_id"] == "2210.03629"
 
 
 def test_mcp_server_rpc(tmp_path: Path, monkeypatch) -> None:

@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import mimetypes
 import os
 import webbrowser
+from email.header import decode_header, make_header
 from pathlib import Path
 from typing import Any
 
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+
+mimetypes.add_type("application/javascript", ".mjs")
+mimetypes.add_type("application/javascript", ".js")
 
 from .config import get_data_paths, load_config, save_config
 from .connectors.ai_dispatcher import build_summary_prompt, dispatch_to_ai
@@ -94,11 +99,21 @@ class RelayDispatchReq(BaseModel):
 
 class ZoteroImportReq(BaseModel):
     collection_name: str = ""
-    limit: int = 100
+    limit: int = 500
 
 
 class ZoteroPushReq(BaseModel):
     collection_name: str = "WeLitHub"
+
+
+def _decode_upload_filename(raw_name: str | None) -> str:
+    name = (raw_name or "chat_drop.txt").strip()
+    if "=?" in name and "?=" in name:
+        try:
+            name = str(make_header(decode_header(name)))
+        except Exception:
+            pass
+    return Path(name).name or "chat_drop.txt"
 
 
 def create_app() -> FastAPI:
@@ -113,6 +128,16 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def _ensure_esm_mime_types(request: Request, call_next):
+        response = await call_next(request)
+        path = request.url.path.lower()
+        if path.startswith("/static/") and (path.endswith(".mjs") or path.endswith(".js")):
+            response.headers["content-type"] = "application/javascript; charset=utf-8"
+        elif path.startswith("/static/") and path.endswith(".css"):
+            response.headers["content-type"] = "text/css; charset=utf-8"
+        return response
 
     def _get_ctx() -> tuple[dict[str, Any], VaultDB]:
         cfg = load_config()
@@ -432,8 +457,46 @@ def create_app() -> FastAPI:
         )
         return {"dispatch": res, "message": msg}
 
+    def _auto_save_shared_tasks(cfg: dict[str, Any], db: VaultDB, tasks: list[dict[str, Any]]) -> None:
+        if not cfg.get("auto_save_on_share"):
+            return
+        inbox_id = next((f["id"] for f in db.list_folders() if f["name"] == "Inbox"), None)
+        for t in tasks:
+            if t.get("result_paper_id"):
+                continue
+            pdf_bytes: bytes | None = None
+            if t.get("attached_pdf_path") and Path(t["attached_pdf_path"]).exists():
+                pdf_bytes = Path(t["attached_pdf_path"]).read_bytes()
+            pm = resolve_paper_metadata(
+                arxiv_id=t.get("arxiv_id", ""),
+                doi=t.get("doi", ""),
+                url=t.get("url", ""),
+                title=t.get("candidate_title", ""),
+            )
+            if pdf_bytes is None and pm:
+                cands = [u for u in [pm.pdf_url, f"https://arxiv.org/pdf/{pm.arxiv_id}.pdf" if pm.arxiv_id else "", pm.url] if u]
+                pdf_bytes = download_pdf(cands, timeout=15)
+            title = (pm.title if pm else "") or t.get("candidate_title") or "Untitled Shared Paper"
+            fids = [t["target_folder_id"]] if t.get("target_folder_id") else ([inbox_id] if inbox_id else [])
+            paper = db.create_or_update_paper(
+                title=title,
+                authors=pm.authors if pm else [],
+                year=pm.year if pm else "",
+                date=pm.date if pm else "",
+                venue=pm.venue if pm else "",
+                arxiv_id=(pm.arxiv_id if pm else "") or t.get("arxiv_id", ""),
+                doi=(pm.doi if pm else "") or t.get("doi", ""),
+                url=(pm.url if pm else "") or t.get("url", ""),
+                abstract=pm.abstract if pm else "",
+                tags=list(filter(None, [t.get("source_group", ""), f"sender:{t.get('sender', '')}" if t.get("sender") else ""])),
+                source="relay_autosave",
+                folder_ids=fids,
+                pdf_bytes=pdf_bytes,
+            )
+            db.update_relay_task(t["id"], result_paper_id=paper["id"])
+
     # ---------------- Chat Relay Hub ----------------
-    def _ingest_pending_inbox_files(db: VaultDB) -> None:
+    def _ingest_pending_inbox_files(cfg: dict[str, Any], db: VaultDB) -> None:
         archive_dir = db.paths.inbox_dir / "processed"
         extract_dir = db.paths.inbox_dir / "extracted"
         archive_dir.mkdir(parents=True, exist_ok=True)
@@ -445,23 +508,24 @@ def create_app() -> FastAPI:
                 data=fp.read_bytes(),
                 extract_dir=extract_dir,
                 sender_filter="",
-                fetch_web_hints=False,
+                fetch_web_hints=True,
             )
             items = [{**it.to_dict(), "target_ai": "ide_queue", "save_target": "vault"} for it in parsed]
             if items:
-                db.create_relay_batch(
+                batch = db.create_relay_batch(
                     title=fp.name,
                     source_type="inbox_drop",
                     raw_filename=fp.name,
                     raw_text=raw_text[:20000],
                     items=items,
                 )
+                _auto_save_shared_tasks(cfg, db, batch["tasks"])
             fp.replace(archive_dir / fp.name)
 
     @app.get("/api/relay/tasks")
     def api_list_relay_tasks(status: str = "") -> list[dict[str, Any]]:
-        _, db = _get_ctx()
-        _ingest_pending_inbox_files(db)
+        cfg, db = _get_ctx()
+        _ingest_pending_inbox_files(cfg, db)
         return db.list_relay_tasks(status=status)
 
     @app.post("/api/relay/ingest")
@@ -495,15 +559,15 @@ def create_app() -> FastAPI:
     async def api_upload_relay_file(
         file: UploadFile = File(...),
         sender_filter: str = Form(""),
-        fetch_web_hints: bool = Form(False),
+        fetch_web_hints: bool = Form(True),
         target_ai: str = Form("ide_queue"),
         save_target: str = Form("vault"),
         target_folder_id: int | None = Form(None),
         target_zotero_collection: str = Form(""),
     ) -> dict[str, Any]:
-        _, db = _get_ctx()
+        cfg, db = _get_ctx()
         raw = await file.read()
-        fname = file.filename or "chat_drop.txt"
+        fname = _decode_upload_filename(file.filename)
         extract_dir = db.paths.inbox_dir / "extracted"
         raw_text, parsed = parse_uploaded_payload(
             filename=fname,
@@ -522,13 +586,16 @@ def create_app() -> FastAPI:
             }
             for it in parsed
         ]
-        return db.create_relay_batch(
+        batch = db.create_relay_batch(
             title=fname,
             source_type="upload",
             raw_filename=fname,
             raw_text=raw_text[:20000],
             items=items,
         )
+        _auto_save_shared_tasks(cfg, db, batch["tasks"])
+        batch["tasks"] = [db.get_relay_task(t["id"]) or t for t in batch["tasks"]]
+        return batch
 
     @app.post("/api/relay/tasks/{task_id}/dispatch")
     def api_dispatch_relay_task(task_id: int, req: RelayDispatchReq) -> dict[str, Any]:

@@ -1,6 +1,13 @@
-import * as pdfjsLib from "/static/vendor/pdfjs/pdf.min.mjs";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = "/static/vendor/pdfjs/pdf.worker.min.mjs";
+let _pdfjsPromise = null;
+async function getPdfJs() {
+  if (!_pdfjsPromise) {
+    _pdfjsPromise = import("/static/vendor/pdfjs/pdf.min.mjs").then((mod) => {
+      mod.GlobalWorkerOptions.workerSrc = "/static/vendor/pdfjs/pdf.worker.min.mjs";
+      return mod;
+    });
+  }
+  return _pdfjsPromise;
+}
 
 const state = {
   config: null,
@@ -10,6 +17,7 @@ const state = {
   activePaper: null,
   highlights: [],
   relayTasks: [],
+  lastRelaySig: "",
   zoom: 1.25,
   pendingSelection: null,
   mdPreviewMode: false,
@@ -92,6 +100,9 @@ async function loadConfig() {
 function renderSettings() {
   const cfg = state.config;
   $("cfg-zotero-dir").value = cfg.zotero_data_dir || "";
+  if ($("cfg-autosave-share")) {
+    $("cfg-autosave-share").checked = Boolean(cfg.auto_save_on_share);
+  }
   const container = $("providers-editor");
   container.innerHTML = (cfg.ai_providers || [])
     .map((p, idx) => {
@@ -125,7 +136,7 @@ function renderSettings() {
         welithub: {
           command: "python",
           args: ["-m", "welithub.mcp_server"],
-          cwd: "D:\\WeLitHub",
+          cwd: "/path/to/WeLitHub",
         },
       },
     },
@@ -152,6 +163,7 @@ $("btn-save-config").addEventListener("click", async () => {
     body: JSON.stringify({
       ai_providers: providers,
       zotero_data_dir: $("cfg-zotero-dir").value.trim(),
+      auto_save_on_share: Boolean($("cfg-autosave-share")?.checked),
     }),
   });
   await loadConfig();
@@ -169,13 +181,13 @@ $("btn-check-zotero").addEventListener("click", async () => {
 });
 
 $("btn-import-zotero").addEventListener("click", async () => {
-  const col = prompt("输入要导入的 Zotero 集合名称（留空则导入全部，默认上限 100 篇）：", "");
+  const col = prompt("输入要导入的 Zotero 集合名称（留空则导入全部，默认上限 500 篇）：", "");
   if (col === null) return;
   try {
     const res = await api("/api/zotero/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ collection_name: col.trim(), limit: 100 }),
+      body: JSON.stringify({ collection_name: col.trim(), limit: 500 }),
     });
     await loadFolders();
     await loadPapers();
@@ -433,43 +445,49 @@ async function renderPdfForPaper(paper) {
 
   empty.classList.add("hidden");
   const pdfUrl = `/api/papers/${paper.id}/pdf`;
-  const pdfDoc = await pdfjsLib.getDocument(pdfUrl).promise;
+  try {
+    const pdfjsLib = await getPdfJs();
+    const pdfDoc = await pdfjsLib.getDocument(pdfUrl).promise;
 
-  for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
-    const page = await pdfDoc.getPage(pageNum);
-    const viewport = page.getViewport({ scale: state.zoom });
+    for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+      const page = await pdfDoc.getPage(pageNum);
+      const viewport = page.getViewport({ scale: state.zoom });
 
-    const pageWrap = document.createElement("div");
-    pageWrap.className = "pdf-page-wrap";
-    pageWrap.dataset.page = String(pageNum);
-    pageWrap.style.width = `${viewport.width}px`;
-    pageWrap.style.height = `${viewport.height}px`;
+      const pageWrap = document.createElement("div");
+      pageWrap.className = "pdf-page-wrap";
+      pageWrap.dataset.page = String(pageNum);
+      pageWrap.style.width = `${viewport.width}px`;
+      pageWrap.style.height = `${viewport.height}px`;
 
-    const canvas = document.createElement("canvas");
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    pageWrap.appendChild(canvas);
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      pageWrap.appendChild(canvas);
 
-    const hlLayer = document.createElement("div");
-    hlLayer.className = "hl-layer";
-    pageWrap.appendChild(hlLayer);
+      const hlLayer = document.createElement("div");
+      hlLayer.className = "hl-layer";
+      pageWrap.appendChild(hlLayer);
 
-    const textLayerDiv = document.createElement("div");
-    textLayerDiv.className = "textLayer";
-    textLayerDiv.style.setProperty("--scale-factor", String(state.zoom));
-    pageWrap.appendChild(textLayerDiv);
+      const textLayerDiv = document.createElement("div");
+      textLayerDiv.className = "textLayer";
+      textLayerDiv.style.setProperty("--scale-factor", String(state.zoom));
+      pageWrap.appendChild(textLayerDiv);
 
-    container.appendChild(pageWrap);
+      container.appendChild(pageWrap);
 
-    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-    const textContent = await page.getTextContent();
-    const textLayer = new pdfjsLib.TextLayer({
-      textContentSource: textContent,
-      container: textLayerDiv,
-      viewport,
-    });
-    await textLayer.render();
-    drawHighlightsOnPage(pageWrap, pageNum);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+      const textContent = await page.getTextContent();
+      const textLayer = new pdfjsLib.TextLayer({
+        textContentSource: textContent,
+        container: textLayerDiv,
+        viewport,
+      });
+      await textLayer.render();
+      drawHighlightsOnPage(pageWrap, pageNum);
+    }
+  } catch (err) {
+    empty.classList.remove("hidden");
+    empty.innerHTML = `<p>PDF 渲染失败：${escapeHtml(err?.message || String(err))}</p>`;
   }
 }
 
@@ -829,11 +847,33 @@ $("btn-companion-send").addEventListener("click", async () => {
 });
 
 // ==================== RELAY HUB ====================
-async function loadRelayTasks() {
+function relayTasksSignature(tasks) {
+  return (tasks || []).map((t) => `${t.id}:${t.status}:${t.result_paper_id || ""}:${t.updated_at || ""}`).join("|");
+}
+
+async function loadRelayTasks(opts = {}) {
+  const { silent = false } = opts;
   const st = $("relay-status-filter").value;
-  state.relayTasks = await api(`/api/relay/tasks${st ? "?status=" + encodeURIComponent(st) : ""}`);
+  const tasks = await api(`/api/relay/tasks${st ? "?status=" + encodeURIComponent(st) : ""}`);
+  const prevIds = new Set((state.relayTasks || []).map((t) => t.id));
+  const sig = relayTasksSignature(tasks);
+  const changed = sig !== state.lastRelaySig;
+
+  state.relayTasks = tasks;
+  state.lastRelaySig = sig;
   $("badge-relay").textContent = String(state.relayTasks.filter((t) => t.status === "pending").length);
-  renderRelayTasks();
+
+  if (changed || !silent) {
+    renderRelayTasks();
+    if (silent) {
+      const added = tasks.filter((t) => !prevIds.has(t.id));
+      if (added.length > 0) {
+        await loadFolders();
+        await loadPapers();
+        showToast(`收到 ${added.length} 条新的转发文献`);
+      }
+    }
+  }
 }
 
 function renderRelayTasks() {
@@ -982,11 +1022,21 @@ $("relay-status-filter").addEventListener("change", loadRelayTasks);
 
 // ==================== BOOTSTRAP ====================
 (async function init() {
-  await loadConfig();
-  await loadFolders();
-  await loadPapers();
-  await loadRelayTasks();
-  if (state.papers.length > 0) {
-    await selectPaper(state.papers[0].id);
+  try {
+    await loadConfig();
+    await loadFolders();
+    await loadPapers();
+    await loadRelayTasks();
+    if (state.papers.length > 0) {
+      await selectPaper(state.papers[0].id);
+    }
+  } catch (err) {
+    showToast("初始化加载失败: " + (err?.message || String(err)));
   }
+
+  // Auto-poll incoming forwards from Windows Share Target / inbox
+  setInterval(() => {
+    if (document.visibilityState !== "visible") return;
+    loadRelayTasks({ silent: true }).catch(() => {});
+  }, 2500);
 })();

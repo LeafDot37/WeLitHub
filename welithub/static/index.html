@@ -39,10 +39,10 @@
         <textarea id="relay-textarea" rows="6" placeholder="也可直接粘贴微信聊天记录、小程序分享文本、arXiv/DOI 链接..."></textarea>
         <div class="form-grid-2">
           <label>发送人过滤（留空=全部）
-            <input id="relay-sender-filter" type="text" placeholder="例如：陈斌" />
+            <input id="relay-sender-filter" type="text" placeholder="例如：Alice / 导师姓名" />
           </label>
           <label>来源群名 / 批次备注
-            <input id="relay-source-group" type="text" placeholder="例如：智能体安全研究小组" />
+            <input id="relay-source-group" type="text" placeholder="例如：Paper Reading Group" />
           </label>
           <label>默认目标 AI 工具
             <select id="relay-default-ai"></select>
@@ -218,8 +218,12 @@
       </section>
 
       <section class="card">
-        <h2>Zotero 可选联动</h2>
-        <label>本地 Zotero 数据目录（包含 <code>zotero.sqlite</code> 的文件夹，例如 <code>D:\Zotero_Files</code>）
+        <h2>中转与 Zotero 联动设置</h2>
+        <label class="checkbox-row" style="padding-top:0;margin-bottom:12px;">
+          <input id="cfg-autosave-share" type="checkbox" />
+          <span>收到微信 / 外部转发时，自动解析并保存论文与 PDF 到本地文献库（同时保留在中转队列待 AI 精读）</span>
+        </label>
+        <label>本地 Zotero 数据目录（包含 <code>zotero.sqlite</code> 的文件夹，例如 <code>C:\Users\yourname\Zotero</code>）
           <input id="cfg-zotero-dir" type="text" placeholder="留空则仅使用自建 MD+PDF 仓库" />
         </label>
         <div class="row-actions" style="margin-top:10px;">

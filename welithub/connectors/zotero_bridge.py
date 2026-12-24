@@ -70,11 +70,28 @@ def check_zotero_dir(zotero_dir: str | Path) -> dict[str, Any]:
         Path(tmp).unlink(missing_ok=True)
 
 
+def _zotero_html_to_markdown(title: str, raw_html: str) -> str:
+    """Convert Zotero rich-text HTML note into clean Markdown."""
+    text = raw_html
+    text = re.sub(r"<h2[^>]*>(.*?)</h2>", r"\n## \1\n", text, flags=re.S | re.I)
+    text = re.sub(r"<h3[^>]*>(.*?)</h3>", r"\n### \1\n", text, flags=re.S | re.I)
+    text = re.sub(r"<li[^>]*>(.*?)</li>", r"\n- \1", text, flags=re.S | re.I)
+    text = re.sub(r"</?(?:p|div|br|ul|ol)[^>]*>", "\n", text, flags=re.I)
+    text = html.unescape(re.sub(r"<[^>]+>", "", text))
+    lines = [ln.rstrip() for ln in text.splitlines()]
+    cleaned = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    if not cleaned:
+        return ""
+    if cleaned.startswith("#"):
+        return cleaned + "\n"
+    return f"# {title}\n\n{cleaned}\n"
+
+
 def import_from_zotero(
     zotero_dir: str | Path,
     vault: VaultDB,
     collection_name: str = "",
-    limit: int = 100,
+    limit: int = 500,
 ) -> dict[str, int]:
     """Safely read a temporary copy of Zotero SQLite and import papers/PDFs/notes into WeLitHub."""
     db_path = Path(zotero_dir) / "zotero.sqlite"
@@ -90,21 +107,61 @@ def import_from_zotero(
         conn = sqlite3.connect(tmp)
         conn.row_factory = sqlite3.Row
 
-        # Map Zotero collections -> WeLitHub folders
-        existing_folders = {f["name"]: f["id"] for f in vault.list_folders()}
-        z_cols = conn.execute(
-            "SELECT collectionID, collectionName, parentCollectionID FROM collections WHERE libraryID=1 ORDER BY COALESCE(parentCollectionID, 0), collectionID"
-        ).fetchall()
-        col_id_to_folder: dict[int, int] = {}
+        z_cols = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT collectionID, collectionName, parentCollectionID FROM collections WHERE libraryID=1 ORDER BY COALESCE(parentCollectionID, 0), collectionID"
+            ).fetchall()
+        ]
+        children_by_parent: dict[int | None, list[dict[str, Any]]] = {}
         for c in z_cols:
-            if collection_name and c["collectionName"] != collection_name:
-                continue
-            fid = existing_folders.get(c["collectionName"])
-            if not fid:
-                parent_fid = col_id_to_folder.get(c["parentCollectionID"]) if c["parentCollectionID"] else None
-                fid = vault.create_folder(c["collectionName"], parent_id=parent_fid)["id"]
-                existing_folders[c["collectionName"]] = fid
-            col_id_to_folder[c["collectionID"]] = fid
+            children_by_parent.setdefault(c["parentCollectionID"], []).append(c)
+
+        selected_z_cids: set[int] | None = None
+        root_parent_override: dict[int, int | None] = {}
+        if collection_name:
+            roots = [c for c in z_cols if c["collectionName"] == collection_name]
+            selected_z_cids = set()
+            q = list(roots)
+            for r in roots:
+                root_parent_override[r["collectionID"]] = None
+            while q:
+                cur = q.pop(0)
+                cid = cur["collectionID"]
+                if cid in selected_z_cids:
+                    continue
+                selected_z_cids.add(cid)
+                q.extend(children_by_parent.get(cid, []))
+
+        # Map Zotero collections -> WeLitHub folders in topological parent-first order
+        existing_folders = {(f["parent_id"], f["name"]): f["id"] for f in vault.list_folders()}
+        col_id_to_folder: dict[int, int] = {}
+        pending = [c for c in z_cols if selected_z_cids is None or c["collectionID"] in selected_z_cids]
+        while pending:
+            progressed = False
+            next_pending = []
+            for c in pending:
+                cid = c["collectionID"]
+                raw_pid = root_parent_override.get(cid, c["parentCollectionID"])
+                if raw_pid is not None and raw_pid not in col_id_to_folder:
+                    next_pending.append(c)
+                    continue
+                parent_fid = col_id_to_folder.get(raw_pid) if raw_pid is not None else None
+                fid = existing_folders.get((parent_fid, c["collectionName"]))
+                if not fid:
+                    fid = vault.create_folder(c["collectionName"], parent_id=parent_fid)["id"]
+                    existing_folders[(parent_fid, c["collectionName"])] = fid
+                col_id_to_folder[cid] = fid
+                progressed = True
+            if not progressed:
+                for c in next_pending:
+                    fid = existing_folders.get((None, c["collectionName"]))
+                    if not fid:
+                        fid = vault.create_folder(c["collectionName"], parent_id=None)["id"]
+                        existing_folders[(None, c["collectionName"])] = fid
+                    col_id_to_folder[c["collectionID"]] = fid
+                break
+            pending = next_pending
 
         sql = (
             "SELECT DISTINCT i.itemID, i.key FROM items i "
@@ -113,11 +170,17 @@ def import_from_zotero(
             "AND it.typeName NOT IN ('attachment','note','annotation') "
         )
         params: list[Any] = []
-        if collection_name:
-            sql += "AND i.itemID IN (SELECT ci.itemID FROM collectionItems ci JOIN collections c ON ci.collectionID=c.collectionID WHERE c.collectionName=?) "
-            params.append(collection_name)
-        sql += "ORDER BY i.itemID DESC LIMIT ?"
-        params.append(limit)
+        if selected_z_cids is not None:
+            if not selected_z_cids:
+                conn.close()
+                return {"imported": 0}
+            ph = ",".join("?" for _ in selected_z_cids)
+            sql += f"AND i.itemID IN (SELECT ci.itemID FROM collectionItems ci WHERE ci.collectionID IN ({ph})) "
+            params.extend(sorted(selected_z_cids))
+        sql += "ORDER BY i.itemID DESC"
+        if limit and limit > 0:
+            sql += " LIMIT ?"
+            params.append(limit)
 
         for row in conn.execute(sql, params).fetchall():
             iid = row["itemID"]
@@ -159,10 +222,7 @@ def import_from_zotero(
             ).fetchone()
             md_content = None
             if note_row and note_row["note"]:
-                plain = re.sub(r"</?(?:p|h[1-6]|div|br|li)[^>]*>", "\n", note_row["note"])
-                plain = html.unescape(re.sub(r"<[^>]+>", "", plain)).strip()
-                if plain:
-                    md_content = f"# {title}\n\n{plain}\n"
+                md_content = _zotero_html_to_markdown(title, note_row["note"]) or None
 
             arxiv_id = _extract_arxiv_id(fields.get("url")) or _extract_arxiv_id(fields.get("DOI"))
             vault.create_or_update_paper(
