@@ -1,0 +1,102 @@
+# WeLitHub — 聊天论文中转站与本地文献精读工作台
+
+[English README](./README.md)
+
+**WeLitHub** 是一个开箱即用的开源本地文献中转与精读工具。你可以把微信群里导师/同学转发的论文、小程序链接、`.zip` 聊天记录包先统一转发到 **WeLitHub WebUI 中转站**，在中转站里自由选择要分发的 **AI 工具**（**Antigravity / Claude Code / Codex / DeepSeek / OpenAI / Ollama**）、附加自定义提示词，并选择保存到 **自建 MD+PDF 仓库** 或 **Zotero 本地库**。
+
+同时，WeLitHub 内置了仿 Zotero 文件夹结构的 **MD+PDF 文献管理与精读工作台**，支持 **PDF 划词多色高亮、旁侧批注（Margin Notes）、Markdown 笔记编辑与预览、AI 伴读**，并向各类 AI 工具开放标准 **REST API + MCP Server 接口**。
+
+---
+
+## 核心功能
+
+1. **微信 / 聊天中转站（Chat Relay Hub）**
+   - **一键直达**：配合附带的 Windows Share Target 接收器，在微信点「转发 -> 转发到其他应用 -> **WeLitHub 文献中转站**」，聊天记录 `.zip` 包、链接与 PDF 直接进入 WebUI 队列。
+   - **智能解析与过滤**：支持按发送人（如导师姓名）过滤消息，自动提取 arXiv ID、DOI、微信公众号内嵌论文线索及群内直接发送的 PDF 文件。
+   - **灵活分发**：每条文献可单独选择目标 **AI 工具**、附加提示词、以及保存位置（**WeLitHub 仓库** / **Zotero** / **两者同时保存**）。
+
+2. **AI 工具「全能三通」接入**
+   - **直连 API 通道**：支持 DeepSeek、OpenAI、Gemini 兼容接口、本地 Ollama 等任意 OpenAI 格式 API。
+   - **本机 CLI 通道**：支持直接调用本机安装的 `claude`（Claude Code）、`codex` 或自定义 CLI 命令。
+   - **IDE / Agent 开放接口（MCP + REST）**：内置标准 stdio MCP Server（`python -m welithub.mcp_server`）和 `/docs` OpenAPI 接口，Antigravity / Cursor / Claude Code 可直接拉取中转队列、读取 PDF 正文与高亮、写入 Markdown 笔记。
+
+3. **自建 MD + PDF 文献库与精读空间**
+   - **仿 Zotero 多级文件夹**：支持新建根/子文件夹、重命名、移动、删除、搜索以及一篇文献挂载多个文件夹。
+   - **离线 PDF 精读（内置 PDF.js）**：支持**划词四色高亮、旁侧批注卡片、点击批注跳转对应页码**，并可一键将全部高亮与批注汇总插入 Markdown 笔记。
+   - **AI 带着读论文（伴读面板）**：选择上下文范围（全文+高亮 / 仅高亮批注 / 当前选中片段）向 AI 提问，回答可一键插入右侧 Markdown 笔记。
+
+4. **可选 Zotero 联动**
+   - 在「接口与设置」填写本地 Zotero 数据目录（含 `zotero.sqlite` 的文件夹）后，可从 Zotero 一键导入文献，也可将 WeLitHub 中的文献、PDF 与 Markdown 总结推送写入 Zotero（写入前自动检测 Zotero 是否关闭并备份数据库）。
+
+---
+
+## 快速开始
+
+### 1. 下载并安装依赖
+
+```bash
+git clone https://github.com/LeafDot37/WeLitHub.git
+cd WeLitHub
+pip install -r requirements.txt
+cp config.example.json config.json
+```
+
+### 2. 启动 WebUI
+
+- **Windows (PowerShell)**：
+  ```powershell
+  .\start.ps1
+  ```
+- **macOS / Linux**：
+  ```bash
+  ./start.sh
+  ```
+- 浏览器会自动打开 `http://127.0.0.1:8765`。首次启动时会自动初始化 2 篇公开示例论文（*ReAct* 与 *AgentDojo*）及 1 条示例转发任务，方便直接体验 PDF 高亮、旁侧批注和 AI 伴读。（如需完全空白启动，可设置环境变量 `WELITHUB_NO_DEMO=1`。）
+
+---
+
+## Windows 一键配置「微信转发到 WeLitHub」
+
+适用环境：Windows 10/11（开启「开发人员模式」）且已安装 **.NET 8+ SDK**：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File integrations\windows_share_target\register.ps1
+```
+
+注册成功后：
+1. 在 PC 端微信选中聊天消息/链接/文件 -> 右键 **「转发」->「转发到其他应用」**。
+2. 选择 **`WeLitHub 文献中转站`**。
+3. 若 WebUI 正在运行，数据会直接推送到中转队列；若 WebUI 未启动，会暂存到 `data/inbox/`，下次打开 WebUI 时自动加载。
+
+---
+
+## 接入 Antigravity / Claude Code / Cursor（MCP Server）
+
+将以下配置添加到对应 AI 工具的 MCP 配置中（把 `cwd` 改为你的本地仓库路径）：
+
+```json
+{
+  "mcpServers": {
+    "welithub": {
+      "command": "python",
+      "args": ["-m", "welithub.mcp_server"],
+      "cwd": "D:\\WeLitHub"
+    }
+  }
+}
+```
+
+开放的 MCP 工具包括：
+- `list_relay_tasks` / `complete_relay_task`（读取和回填中转站待办）
+- `list_folders` / `search_papers` / `get_paper_content`（浏览文件夹与阅读全文/高亮）
+- `add_highlight_note` / `update_markdown_note`（由 AI 直接添加旁侧批注与更新 Markdown 笔记）
+
+完整 REST API 文档见启动后的 `http://127.0.0.1:8765/docs`。
+
+---
+
+## 运行测试
+
+```bash
+pytest -v
+```

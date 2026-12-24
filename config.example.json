@@ -1,0 +1,52 @@
+{
+  "host": "127.0.0.1",
+  "port": 8765,
+  "data_dir": "./data",
+  "zotero_data_dir": "",
+  "default_ai_provider": "deepseek",
+  "ai_providers": [
+    {
+      "id": "deepseek",
+      "name": "DeepSeek API (OpenAI Compatible)",
+      "kind": "openai_api",
+      "base_url": "https://api.deepseek.com/v1",
+      "api_key": "",
+      "model": "deepseek-chat"
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI / Custom Compatible API",
+      "kind": "openai_api",
+      "base_url": "https://api.openai.com/v1",
+      "api_key": "",
+      "model": "gpt-4o-mini"
+    },
+    {
+      "id": "ollama",
+      "name": "Local Ollama",
+      "kind": "openai_api",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "api_key": "ollama",
+      "model": "qwen2.5:7b"
+    },
+    {
+      "id": "claude_cli",
+      "name": "Claude Code CLI",
+      "kind": "cli",
+      "command": "claude -p {prompt}",
+      "timeout_sec": 120
+    },
+    {
+      "id": "codex_cli",
+      "name": "OpenAI Codex CLI",
+      "kind": "cli",
+      "command": "codex exec {prompt}",
+      "timeout_sec": 120
+    },
+    {
+      "id": "ide_queue",
+      "name": "Antigravity / Cursor / IDE Agent (MCP & Prompt Queue)",
+      "kind": "mcp_queue"
+    }
+  ]
+}

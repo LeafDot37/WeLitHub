@@ -1,0 +1,100 @@
+# WeLitHub — Chat-to-Paper Relay Hub & Local Literature Studio
+
+[中文说明 (README_CN.md)](./README_CN.md)
+
+**WeLitHub** is an open-source, self-hosted **Chat Relay Hub + Local MD/PDF Literature Manager** designed for researchers who receive paper recommendations in chat apps (such as WeChat) and want a unified hub to dispatch them to different AI tools (**Antigravity, Claude Code, Codex, DeepSeek, OpenAI, Ollama**), read PDFs with **highlights & margin notes**, co-read with AI, maintain **Markdown notes**, and optionally sync with **Zotero**.
+
+---
+
+## Key Features
+
+1. **Chat Relay Hub (中转站)**
+   - Accepts **Windows Share Target** forwards directly from WeChat (`转发 -> 转发到其他应用 -> WeLitHub 文献中转站`), drag-and-drop `.zip` / `.txt` / `.md` / `.pdf` files, or pasted chat logs.
+   - Filters messages by sender (e.g., advisor name) and extracts arXiv IDs, DOIs, WeChat article paper hints, and attached PDFs.
+   - Lets you choose **which AI tool** to forward each item to, attach **custom prompts**, and select **where to save** (`WeLitHub Vault`, `Zotero`, or `Both`).
+
+2. **Three-Way AI Integration (全能三通)**
+   - **OpenAI-Compatible APIs**: DeepSeek, OpenAI, Gemini (OpenAI endpoint), local Ollama, etc.
+   - **Local CLI Agents**: Execute local `claude`, `codex`, or custom CLI templates directly from the WebUI.
+   - **IDE / Agent MCP + Prompt Queue**: Built-in stdio MCP Server (`python -m welithub.mcp_server`) + REST API (`/docs`) + one-click Prompt Packs for **Antigravity**, **Cursor**, **Claude Code**, etc.
+
+3. **Zotero-Style Local MD+PDF Vault & Reader**
+   - **Hierarchical Folder Tree**: Create root/sub-folders, rename, move, delete, and assign papers to multiple folders.
+   - **Offline PDF.js Reader**: Text selection -> multi-color highlights (`yellow`, `green`, `blue`, `pink`), **margin/side notes**, jump-to-page, and one-click export of highlights into Markdown.
+   - **AI Companion Reading**: Chat with any configured AI grounded in the paper's full text, highlights, or selected excerpt, and append replies straight into your Markdown notes.
+
+4. **Optional Zotero 7 Bridge**
+   - Import collections, PDFs, and notes from a local Zotero data directory (`zotero.sqlite`), or push WeLitHub papers + PDFs + rich-text summary notes into Zotero.
+
+---
+
+## Quick Start
+
+### 1. Clone & Install
+
+```bash
+git clone https://github.com/LeafDot37/WeLitHub.git
+cd WeLitHub
+pip install -r requirements.txt
+cp config.example.json config.json
+```
+
+### 2. Run the WebUI
+
+- **Windows (PowerShell)**:
+  ```powershell
+  .\start.ps1
+  ```
+- **macOS / Linux**:
+  ```bash
+  ./start.sh
+  ```
+- Open `http://127.0.0.1:8765` in your browser. On first startup, WeLitHub seeds 2 public demo papers (*ReAct* & *AgentDojo*) and 1 sample relay task so you can test every feature immediately. (Set `WELITHUB_NO_DEMO=1` to start empty.)
+
+---
+
+## Windows Share Target Setup (WeChat -> "Forward to Other Apps" -> WeLitHub)
+
+Requires Windows 10/11 with **Developer Mode** enabled and **.NET 8+ SDK** installed:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File integrations\windows_share_target\register.ps1
+```
+
+Once registered:
+1. In WeChat PC, select messages/links/files -> **Forward -> Forward to other apps** (`转发 -> 转发到其他应用`).
+2. Pick **`WeLitHub 文献中转站`**.
+3. If the WebUI is running, the `.zip` / `.txt` / `.pdf` payload is posted straight into the Relay Hub; otherwise it is queued in `data/inbox/` and automatically loaded next time you open the WebUI.
+
+---
+
+## Connect Antigravity / Claude Code / Cursor via MCP
+
+Add the following to your client's MCP server configuration:
+
+```json
+{
+  "mcpServers": {
+    "welithub": {
+      "command": "python",
+      "args": ["-m", "welithub.mcp_server"],
+      "cwd": "/path/to/WeLitHub"
+    }
+  }
+}
+```
+
+Available MCP tools:
+- `list_relay_tasks` / `complete_relay_task`
+- `list_folders` / `search_papers` / `get_paper_content`
+- `add_highlight_note` / `update_markdown_note`
+
+Interactive REST API docs are available at `http://127.0.0.1:8765/docs`.
+
+---
+
+## Running Tests
+
+```bash
+pytest -v
+```

@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+data/
+config.json
+integrations/windows_share_target/bin/
+integrations/windows_share_target/obj/
+integrations/windows_share_target/app/
+.DS_Store
+Thumbs.db
