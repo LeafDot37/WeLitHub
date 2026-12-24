@@ -3,82 +3,113 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WeLitHub · Chat2Paper Relay & Literature Studio</title>
+  <title>WeLitHub — 文献中转与本地精读工作台</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v=2" />
   <link rel="stylesheet" href="/static/vendor/pdfjs/pdf_viewer.css" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
   <script src="/static/vendor/marked.min.js"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-badge">W</span>
-      <div>
+      <img class="brand-logo" src="/static/logo.svg?v=2" alt="WeLitHub" />
+      <div class="brand-text">
         <div class="brand-title">WeLitHub</div>
-        <div class="brand-sub">Chat Relay Hub · MD+PDF Vault · AI Companion</div>
+        <div class="brand-sub">Literature Relay &amp; Local Vault</div>
       </div>
     </div>
-    <nav class="nav-tabs">
-      <button class="nav-btn active" data-tab="relay">中转站 <span id="badge-relay" class="pill">0</span></button>
-      <button class="nav-btn" data-tab="vault">文献库与精读 <span id="badge-vault" class="pill">0</span></button>
-      <button class="nav-btn" data-tab="settings">接口与设置</button>
+
+    <nav class="nav-tabs" aria-label="主导航">
+      <button class="nav-btn active" data-tab="relay">
+        <svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M2.5 4.5h8.5m0 0L8.5 2m2.5 2.5L8.5 7M13.5 11.5H5m0 0L7.5 9M5 11.5L7.5 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>中转队列</span>
+        <span id="badge-relay" class="pill">0</span>
+      </button>
+      <button class="nav-btn" data-tab="vault">
+        <svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M3 2.5h4.2c.7 0 1.3.5 1.3 1.2V13.5c0-.5-.5-.9-1.1-.9H3V2.5ZM13 2.5H8.8c-.7 0-1.3.5-1.3 1.2V13.5c0-.5.5-.9 1.1-.9H13V2.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        <span>文献库与精读</span>
+        <span id="badge-vault" class="pill">0</span>
+      </button>
+      <button class="nav-btn" data-tab="settings">
+        <svg class="ic" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.4"/><path d="M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.9.9M11.2 11.2l.9.9M12.1 3.9l-.9.9M4.8 11.2l-.9.9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span>配置与接口</span>
+      </button>
     </nav>
+
     <div class="topbar-actions">
-      <a class="btn btn-ghost btn-sm" href="/docs" target="_blank">API Docs</a>
+      <a class="btn btn-ghost btn-sm" href="/docs" target="_blank">
+        <svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M5.5 4.5 2.5 8l3 3.5M10.5 4.5l3 3.5-3 3.5M8.8 3.2l-1.6 9.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>API 文档</span>
+      </a>
     </div>
   </header>
 
   <!-- ==================== TAB 1: RELAY HUB ==================== -->
   <main id="tab-relay" class="tab-panel active">
     <div class="relay-layout">
-      <section class="card relay-input-card">
-        <h2>1. 接收聊天转发 / 导入消息</h2>
-        <p class="muted">支持拖入微信「转发到其他应用」生成的 <code>.zip</code> 包、<code>.txt/.md/.pdf</code>，或直接粘贴聊天记录/论文链接。</p>
-        <div id="relay-dropzone" class="dropzone">
-          <div>将微信 <code>.zip</code> / <code>.txt</code> / <code>.pdf</code> 拖到这里，或 <label class="link-label">点击选择文件<input id="relay-file-input" type="file" accept=".zip,.txt,.md,.pdf" hidden /></label></div>
+      <section class="panel relay-input-card">
+        <div class="panel-head">
+          <h2>接收与解析</h2>
+          <span class="muted">支持 .zip / .txt / .md / .pdf 或剪贴板文本</span>
         </div>
-        <textarea id="relay-textarea" rows="6" placeholder="也可直接粘贴微信聊天记录、小程序分享文本、arXiv/DOI 链接..."></textarea>
+
+        <div id="relay-dropzone" class="dropzone">
+          <svg class="dz-icon" viewBox="0 0 24 24" fill="none"><path d="M12 16V7m0 0-3.5 3.5M12 7l3.5 3.5M5 17.5v1A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div>将聊天记录包或文献文件拖放至此，或 <label class="link-label">浏览本地文件<input id="relay-file-input" type="file" accept=".zip,.txt,.md,.pdf" hidden /></label></div>
+        </div>
+
+        <textarea id="relay-textarea" rows="5" placeholder="粘贴聊天记录文本、分享卡片内容或 arXiv / DOI 链接..."></textarea>
+
         <div class="form-grid-2">
-          <label>发送人过滤（留空=全部）
+          <label>发送人过滤（留空表示全部）
             <input id="relay-sender-filter" type="text" placeholder="例如：Alice / 导师姓名" />
           </label>
-          <label>来源群名 / 批次备注
+          <label>来源群组 / 批次备注
             <input id="relay-source-group" type="text" placeholder="例如：Paper Reading Group" />
           </label>
-          <label>默认目标 AI 工具
+          <label>默认分发 AI
             <select id="relay-default-ai"></select>
           </label>
           <label>默认保存位置
             <select id="relay-default-save">
-              <option value="vault">WeLitHub 自建仓库 (MD + PDF)</option>
+              <option value="vault">WeLitHub 文献库</option>
               <option value="zotero">Zotero 本地库</option>
-              <option value="both">同时保存到 WeLitHub + Zotero</option>
+              <option value="both">同时保存到两处</option>
             </select>
           </label>
-          <label>默认目标文件夹 (WeLitHub)
+          <label class="span-2">默认目标文件夹
             <select id="relay-default-folder"></select>
           </label>
-          <label class="checkbox-row">
-            <input id="relay-fetch-hints" type="checkbox" checked />
-            <span>自动抓取公众号/网页内嵌论文链接</span>
-          </label>
         </div>
-        <div class="row-actions">
-          <button id="btn-relay-ingest" class="btn btn-primary">解析并加入中转队列</button>
+
+        <label class="checkbox-row">
+          <input id="relay-fetch-hints" type="checkbox" checked />
+          <span>自动解析分享链接页面内嵌论文线索（arXiv / DOI）</span>
+        </label>
+
+        <div class="row-actions end">
+          <button id="btn-relay-ingest" class="btn btn-primary">解析并加入队列</button>
         </div>
       </section>
 
-      <section class="card relay-queue-card">
-        <div class="section-header">
-          <h2>2. 中转分发队列</h2>
+      <section class="panel relay-queue-card">
+        <div class="panel-head">
+          <div class="head-left">
+            <h2>待处理中转队列</h2>
+            <span class="live-dot" title="自动同步外部转发">实时同步</span>
+          </div>
           <div class="row-actions">
             <select id="relay-status-filter" class="select-sm">
               <option value="">全部状态</option>
-              <option value="pending">待分发 (pending)</option>
-              <option value="queued_for_mcp">已排队待 IDE/MCP (queued_for_mcp)</option>
-              <option value="completed">已完成 (completed)</option>
-              <option value="failed">失败 (failed)</option>
+              <option value="pending">待分发</option>
+              <option value="queued_for_mcp">已入队 (IDE/MCP)</option>
+              <option value="completed">已完成</option>
+              <option value="failed">失败</option>
             </select>
-            <button id="btn-refresh-relay" class="btn btn-ghost btn-sm">刷新</button>
+            <button id="btn-refresh-relay" class="btn btn-ghost btn-sm">
+              <svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M13 8a5 5 0 1 1-1.3-3.4M13 2.8v2.4h-2.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>刷新</span>
+            </button>
           </div>
         </div>
         <div id="relay-tasks-list" class="relay-tasks-list"></div>
@@ -93,10 +124,14 @@
       <aside class="vault-sidebar">
         <div class="sidebar-section">
           <div class="section-header">
-            <span class="sec-title">文件夹 (Collections)</span>
-            <div class="row-actions">
-              <button id="btn-new-folder" class="icon-btn" title="新建根文件夹">+📁</button>
-              <button id="btn-new-subfolder" class="icon-btn" title="新建子文件夹">+📂</button>
+            <span class="sec-title">分类目录</span>
+            <div class="row-actions tight">
+              <button id="btn-new-folder" class="icon-btn" title="新建根文件夹">
+                <svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M2 4.2c0-.7.5-1.2 1.2-1.2h2.7l1.3 1.4H12.8c.7 0 1.2.5 1.2 1.2v6.2c0 .7-.5 1.2-1.2 1.2H3.2c-.7 0-1.2-.5-1.2-1.2V4.2Z" stroke="currentColor" stroke-width="1.3"/><path d="M8 6.8v3.4M6.3 8.5h3.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+              <button id="btn-new-subfolder" class="icon-btn" title="新建子文件夹">
+                <svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M2 4.2c0-.7.5-1.2 1.2-1.2h2.7l1.3 1.4H12.8c.7 0 1.2.5 1.2 1.2v2.2M2 4.2v7.6c0 .7.5 1.2 1.2 1.2h5.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M11.8 9.2v3.6M10 11h3.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
             </div>
           </div>
           <div id="folder-tree" class="folder-tree"></div>
@@ -104,8 +139,8 @@
 
         <div class="sidebar-section papers-list-wrap">
           <div class="search-bar">
-            <input id="vault-search" type="search" placeholder="搜索标题 / 作者 / arXiv..." />
-            <button id="btn-open-import" class="btn btn-primary btn-sm" title="导入文献">+ 导入</button>
+            <input id="vault-search" type="search" placeholder="搜索标题、作者或 arXiv..." />
+            <button id="btn-open-import" class="btn btn-primary btn-sm nowrap" title="导入文献">+ 导入</button>
           </div>
           <div id="vault-paper-list" class="paper-list"></div>
         </div>
@@ -115,48 +150,48 @@
       <section class="vault-reader">
         <div id="reader-toolbar" class="reader-toolbar">
           <div class="reader-title-wrap">
-            <strong id="active-paper-title">请选择左侧文献</strong>
+            <strong id="active-paper-title">请从左侧选择文献</strong>
             <span id="active-paper-meta" class="muted"></span>
           </div>
-          <div class="row-actions">
-            <button id="btn-zoom-out" class="btn btn-ghost btn-sm">A-</button>
-            <span id="zoom-label" class="muted">125%</span>
-            <button id="btn-zoom-in" class="btn btn-ghost btn-sm">A+</button>
+          <div class="row-actions tight nowrap-bar">
+            <div class="btn-group">
+              <button id="btn-zoom-out" class="btn btn-ghost btn-sm" title="缩小">A-</button>
+              <span id="zoom-label" class="zoom-label">100%</span>
+              <button id="btn-zoom-in" class="btn btn-ghost btn-sm" title="放大">A+</button>
+            </div>
             <select id="hl-color-select" class="select-sm" title="高亮颜色">
-              <option value="yellow">黄色高亮</option>
-              <option value="green">绿色高亮</option>
-              <option value="blue">蓝色高亮</option>
-              <option value="pink">粉色高亮</option>
+              <option value="yellow">浅黄高亮</option>
+              <option value="green">浅绿高亮</option>
+              <option value="blue">浅蓝高亮</option>
+              <option value="pink">浅粉高亮</option>
             </select>
-            <button id="btn-add-page-note" class="btn btn-ghost btn-sm">+ 旁侧随手记</button>
-            <button id="btn-assign-folders" class="btn btn-ghost btn-sm">📁 分类</button>
-            <button id="btn-push-zotero" class="btn btn-ghost btn-sm">↗ Zotero</button>
+            <button id="btn-add-page-note" class="btn btn-ghost btn-sm">随手记</button>
+            <button id="btn-assign-folders" class="btn btn-ghost btn-sm">分类</button>
+            <button id="btn-push-zotero" class="btn btn-ghost btn-sm">推送 Zotero</button>
           </div>
         </div>
 
         <div class="reader-body">
           <div id="pdf-scroll-container" class="pdf-scroll">
             <div id="pdf-empty-state" class="empty-state">
-              <p>选择一篇文献即可在此浏览 PDF、划词高亮、写旁侧批注，并在右侧与 AI 一起精读。</p>
+              <p>选择一篇文献即可在此浏览 PDF、划词高亮、撰写旁侧批注，并在右侧阅读 Markdown 总结与 AI 伴读。</p>
             </div>
             <div id="pdf-pages" class="pdf-pages"></div>
           </div>
 
-          <!-- Margin Notes Rail -->
           <aside class="margin-rail">
             <div class="margin-header">
-              <span>旁侧笔记与高亮</span>
+              <span>旁侧批注</span>
               <span id="margin-count" class="pill">0</span>
             </div>
             <div id="margin-notes-list" class="margin-list"></div>
           </aside>
         </div>
 
-        <!-- Floating Selection Popover -->
         <div id="selection-popover" class="selection-popover hidden">
-          <button data-action="highlight" class="pop-btn">✨ 高亮</button>
-          <button data-action="note" class="pop-btn">📝 旁侧批注</button>
-          <button data-action="ask_ai" class="pop-btn">🤖 让 AI 解释</button>
+          <button data-action="highlight" class="pop-btn">高亮</button>
+          <button data-action="note" class="pop-btn">添加批注</button>
+          <button data-action="ask_ai" class="pop-btn">询问 AI</button>
         </div>
       </section>
 
@@ -164,26 +199,31 @@
       <aside class="vault-right">
         <div class="right-tabs">
           <button class="right-tab active" data-rtab="md">Markdown 笔记</button>
-          <button class="right-tab" data-rtab="ai">AI 伴读助手</button>
+          <button class="right-tab" data-rtab="ai">AI 伴读</button>
         </div>
 
         <div id="rtab-md" class="right-panel active">
           <div class="md-toolbar">
-            <button id="btn-md-toggle" class="btn btn-ghost btn-sm">预览 / 编辑</button>
-            <button id="btn-export-hl-md" class="btn btn-ghost btn-sm">汇入高亮到 MD</button>
-            <button id="btn-save-md" class="btn btn-primary btn-sm">保存 MD</button>
+            <div class="seg-toggle">
+              <button id="btn-md-preview-mode" class="seg-btn active" type="button">阅读视图</button>
+              <button id="btn-md-edit-mode" class="seg-btn" type="button">编辑源码</button>
+            </div>
+            <div class="row-actions tight">
+              <button id="btn-export-hl-md" class="btn btn-ghost btn-sm">汇入批注</button>
+              <button id="btn-save-md" class="btn btn-primary btn-sm">保存</button>
+            </div>
           </div>
-          <textarea id="md-editor" class="md-editor" placeholder="选择论文后在此编辑 Markdown 笔记..."></textarea>
-          <div id="md-preview" class="md-preview hidden"></div>
+          <textarea id="md-editor" class="md-editor hidden" placeholder="选择论文后在此编辑 Markdown 笔记..."></textarea>
+          <div id="md-preview" class="md-preview"></div>
         </div>
 
         <div id="rtab-ai" class="right-panel">
           <div class="ai-controls">
             <select id="companion-provider" class="select-sm"></select>
             <select id="companion-context" class="select-sm">
-              <option value="full">上下文：全文 + 高亮</option>
-              <option value="highlights">上下文：仅高亮与批注</option>
-              <option value="excerpt">上下文：当前选中片段</option>
+              <option value="full">上下文：全文 + 批注</option>
+              <option value="highlights">上下文：仅高亮批注</option>
+              <option value="excerpt">上下文：当前选区</option>
             </select>
           </div>
           <div class="preset-chips">
@@ -195,10 +235,12 @@
           <div class="companion-input-box">
             <div id="companion-selection-badge" class="selection-badge hidden">
               <span id="companion-selection-text"></span>
-              <button id="btn-clear-sel-ctx" class="icon-btn">✕</button>
+              <button id="btn-clear-sel-ctx" class="icon-btn" title="清除选区">×</button>
             </div>
-            <textarea id="companion-input" rows="3" placeholder="输入提示词让 AI 带着你读这篇论文..."></textarea>
-            <button id="btn-companion-send" class="btn btn-primary">发送给 AI</button>
+            <textarea id="companion-input" rows="3" placeholder="输入问题与 AI 一起精读论文..."></textarea>
+            <div class="row-actions end">
+              <button id="btn-companion-send" class="btn btn-primary btn-sm">发送</button>
+            </div>
           </div>
         </div>
       </aside>
@@ -208,32 +250,36 @@
   <!-- ==================== TAB 3: SETTINGS & OPEN API ==================== -->
   <main id="tab-settings" class="tab-panel">
     <div class="settings-layout">
-      <section class="card">
-        <h2>AI 工具接入配置（全能三通）</h2>
-        <p class="muted">支持 OpenAI 兼容 API（DeepSeek / OpenAI / Gemini / Ollama）、本机 CLI（Claude Code / Codex）与 MCP 队列（Antigravity / Cursor）。</p>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>AI 提供商与连接通道</h2>
+        </div>
+        <p class="muted" style="margin:0 0 12px;">支持 OpenAI 兼容 API（DeepSeek / OpenAI / Gemini / Ollama）、本地 CLI（Claude Code / Codex）与标准 MCP 队列。</p>
         <div id="providers-editor"></div>
-        <div class="row-actions">
+        <div class="row-actions end" style="margin-top:8px;">
           <button id="btn-save-config" class="btn btn-primary">保存配置</button>
         </div>
       </section>
 
-      <section class="card">
-        <h2>中转与 Zotero 联动设置</h2>
-        <label class="checkbox-row" style="padding-top:0;margin-bottom:12px;">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>中转行为与 Zotero 联动</h2>
+        </div>
+        <label class="checkbox-row" style="padding:0 0 12px;">
           <input id="cfg-autosave-share" type="checkbox" />
-          <span>收到微信 / 外部转发时，自动解析并保存论文与 PDF 到本地文献库（同时保留在中转队列待 AI 精读）</span>
+          <span>收到微信 / 外部转发时，自动解析并保存论文与 PDF 到本地文献库（同时保留在队列中）</span>
         </label>
-        <label>本地 Zotero 数据目录（包含 <code>zotero.sqlite</code> 的文件夹，例如 <code>C:\Users\yourname\Zotero</code>）
+        <label class="field-label">本地 Zotero 数据目录（包含 <code>zotero.sqlite</code>，例如 <code>C:\Users\yourname\Zotero</code>）
           <input id="cfg-zotero-dir" type="text" placeholder="留空则仅使用自建 MD+PDF 仓库" />
         </label>
-        <div class="row-actions" style="margin-top:10px;">
+        <div class="row-actions" style="margin:10px 0;">
           <button id="btn-check-zotero" class="btn btn-ghost">检测 Zotero 状态</button>
-          <button id="btn-import-zotero" class="btn btn-primary">从 Zotero 导入文献到 WeLitHub</button>
+          <button id="btn-import-zotero" class="btn btn-primary">从 Zotero 导入文献</button>
         </div>
         <pre id="zotero-status-box" class="code-box">尚未检测</pre>
 
-        <h2 style="margin-top:20px;">MCP Server 接入（Antigravity / Claude Code / Cursor）</h2>
-        <p class="muted">将以下配置加入对应 AI 客户端的 MCP 配置中，即可让 AI 直接读取中转待办、检索文献、查看高亮并写入 Markdown 笔记：</p>
+        <h3 style="margin:18px 0 6px;font-size:14px;">MCP Server 接入（Antigravity / Claude Code / Cursor）</h3>
+        <p class="muted" style="margin:0 0 8px;">将以下片段添加到对应 AI 客户端的 MCP 配置中即可直接读写队列、文献与笔记：</p>
         <pre id="mcp-config-snippet" class="code-box"></pre>
       </section>
     </div>
@@ -244,7 +290,7 @@
     <div class="modal-card">
       <div class="section-header">
         <h3 id="modal-title">对话框</h3>
-        <button id="btn-modal-close" class="icon-btn">✕</button>
+        <button id="btn-modal-close" class="icon-btn" title="关闭">×</button>
       </div>
       <div id="modal-body"></div>
     </div>
@@ -252,6 +298,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="/static/app.js"></script>
+  <script type="module" src="/static/app.js?v=2"></script>
 </body>
 </html>

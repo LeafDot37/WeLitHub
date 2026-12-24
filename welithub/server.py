@@ -133,10 +133,12 @@ def create_app() -> FastAPI:
     async def _ensure_esm_mime_types(request: Request, call_next):
         response = await call_next(request)
         path = request.url.path.lower()
-        if path.startswith("/static/") and (path.endswith(".mjs") or path.endswith(".js")):
-            response.headers["content-type"] = "application/javascript; charset=utf-8"
-        elif path.startswith("/static/") and path.endswith(".css"):
-            response.headers["content-type"] = "text/css; charset=utf-8"
+        if path.startswith("/static/"):
+            response.headers["cache-control"] = "no-cache"
+            if path.endswith(".mjs") or path.endswith(".js"):
+                response.headers["content-type"] = "application/javascript; charset=utf-8"
+            elif path.endswith(".css"):
+                response.headers["content-type"] = "text/css; charset=utf-8"
         return response
 
     def _get_ctx() -> tuple[dict[str, Any], VaultDB]:

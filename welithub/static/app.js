@@ -9,18 +9,36 @@ async function getPdfJs() {
   return _pdfjsPromise;
 }
 
+const ICONS = {
+  all: `<svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  unfiled: `<svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M2.5 4.5h11v7.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4.5Zm0 0 1.3-2h8.4l1.3 2" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.5 8.5h5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+  folder: `<svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M2 4.2c0-.7.5-1.2 1.2-1.2h2.7l1.3 1.4H12.8c.7 0 1.2.5 1.2 1.2v6.2c0 .7-.5 1.2-1.2 1.2H3.2c-.7 0-1.2-.5-1.2-1.2V4.2Z" stroke="currentColor" stroke-width="1.3"/></svg>`,
+  edit: `<svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M11.4 2.6a1.4 1.4 0 0 1 2 2L5.6 12.4l-2.8.8.8-2.8 7.8-7.8Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>`,
+  trash: `<svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  send: `<svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M2.5 8h11m0 0L9.5 4m4 4-4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  book: `<svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M3 2.5h4.2c.7 0 1.3.5 1.3 1.2V13.5c0-.5-.5-.9-1.1-.9H3V2.5ZM13 2.5H8.8c-.7 0-1.3.5-1.3 1.2V13.5c0-.5.5-.9 1.1-.9H13V2.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>`,
+  doc: `<svg class="ic" viewBox="0 0 16 16" fill="none"><path d="M4 2.5h5.5L12.5 5.5v8H4v-11Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M6 8h4M6 10.5h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
+};
+
+const STATUS_LABELS = {
+  pending: "待分发",
+  queued_for_mcp: "已入队 (IDE/MCP)",
+  completed: "已完成",
+  failed: "失败",
+};
+
 const state = {
   config: null,
   folders: [],
   papers: [],
-  activeFolderFilter: { mode: "all", id: null }, // all | unfiled | folder
+  activeFolderFilter: { mode: "all", id: null },
   activePaper: null,
   highlights: [],
   relayTasks: [],
   lastRelaySig: "",
-  zoom: 1.25,
+  zoom: 1.0,
   pendingSelection: null,
-  mdPreviewMode: false,
+  mdPreviewMode: true,
   companionSelText: "",
   companionSelPage: null,
 };
@@ -119,7 +137,7 @@ function renderSettings() {
         return `
           <div class="provider-card" data-idx="${idx}">
             <strong>${escapeHtml(p.name)} (${escapeHtml(p.id)})</strong>
-            <label class="muted">CLI Command ({prompt} placeholder)<input class="p-cmd" value="${escapeHtml(p.command || "")}" /></label>
+            <label class="muted">CLI Command ({prompt} 占位符)<input class="p-cmd" value="${escapeHtml(p.command || "")}" /></label>
           </div>`;
       }
       return `
@@ -201,7 +219,7 @@ $("btn-import-zotero").addEventListener("click", async () => {
 async function loadFolders() {
   state.folders = await api("/api/folders");
   renderFolderTree();
-  const folderOpts = `<option value="">(自动 / Inbox)</option>` + state.folders.map((f) => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join("");
+  const folderOpts = `<option value="">自动归类 (Inbox)</option>` + state.folders.map((f) => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join("");
   $("relay-default-folder").innerHTML = folderOpts;
 }
 
@@ -210,8 +228,12 @@ function renderFolderTree() {
   const isAll = state.activeFolderFilter.mode === "all";
   const isUnfiled = state.activeFolderFilter.mode === "unfiled";
   let html = `
-    <div class="folder-item ${isAll ? "active" : ""}" data-mode="all"><span>📚 全部文献</span></div>
-    <div class="folder-item ${isUnfiled ? "active" : ""}" data-mode="unfiled"><span>📥 未分类</span></div>
+    <div class="folder-item ${isAll ? "active" : ""}" data-mode="all">
+      <span class="folder-label">${ICONS.all}<span class="folder-name">全部文献</span></span>
+    </div>
+    <div class="folder-item ${isUnfiled ? "active" : ""}" data-mode="unfiled">
+      <span class="folder-label">${ICONS.unfiled}<span class="folder-name">未分类</span></span>
+    </div>
   `;
 
   function buildNodes(parentId, depth) {
@@ -220,10 +242,14 @@ function renderFolderTree() {
       const active = state.activeFolderFilter.mode === "folder" && state.activeFolderFilter.id === f.id;
       html += `
         <div class="folder-item ${active ? "active" : ""}" data-mode="folder" data-id="${f.id}" style="padding-left:${8 + depth * 14}px">
-          <span>📁 ${escapeHtml(f.name)} <span class="muted">(${f.paper_count || 0})</span></span>
+          <span class="folder-label">
+            ${ICONS.folder}
+            <span class="folder-name">${escapeHtml(f.name)}</span>
+            <span class="folder-count">(${f.paper_count || 0})</span>
+          </span>
           <span class="folder-actions">
-            <button class="icon-btn btn-ren-folder" data-id="${f.id}" title="重命名">✏️</button>
-            <button class="icon-btn btn-del-folder" data-id="${f.id}" title="删除">🗑️</button>
+            <button class="icon-btn btn-ren-folder" data-id="${f.id}" title="重命名">${ICONS.edit}</button>
+            <button class="icon-btn btn-del-folder" data-id="${f.id}" title="删除">${ICONS.trash}</button>
           </span>
         </div>
       `;
@@ -320,15 +346,19 @@ function renderPaperList() {
   list.innerHTML = state.papers
     .map((p) => {
       const active = state.activePaper && state.activePaper.id === p.id;
-      const folderTags = (p.folders || []).map((f) => `[${escapeHtml(f.name)}]`).join(" ");
+      const folderTags = (p.folders || [])
+        .slice(0, 2)
+        .map((f) => `<span class="tag-chip">${escapeHtml(f.name)}</span>`)
+        .join("");
+      const extraCount = (p.folders || []).length > 2 ? `<span class="tag-chip">+${p.folders.length - 2}</span>` : "";
       return `
         <div class="paper-card ${active ? "active" : ""}" data-id="${p.id}">
           <div class="paper-card-title">${escapeHtml(p.title)}</div>
           <div class="paper-card-meta">
             <span>${escapeHtml(p.year || "-")}</span>
-            <span>${p.has_pdf ? "📄 PDF" : "⚠️ 无PDF"}</span>
-            <span>✨ ${p.highlight_count || 0}</span>
-            <span>${folderTags}</span>
+            <span class="${p.has_pdf ? "pdf-flag" : "no-pdf-flag"}">${p.has_pdf ? "PDF" : "缺 PDF"}</span>
+            ${p.highlight_count ? `<span>${p.highlight_count} 批注</span>` : ""}
+            ${folderTags}${extraCount}
           </div>
         </div>
       `;
@@ -347,15 +377,15 @@ $("btn-open-import").addEventListener("click", () => {
     "导入文献到自建仓库",
     `
       <div style="display:flex;flex-direction:column;gap:10px;">
-        <label>通过 arXiv ID / DOI / 标题导入（自动下载 PDF）：
-          <input id="imp-query" placeholder="例如：2608.09885 或 10.48550/arXiv.2406.13352" />
+        <label class="field-label">通过 arXiv ID / DOI / 标题导入（自动下载 PDF）：
+          <input id="imp-query" placeholder="例如：2406.13352 或 10.48550/arXiv.2406.13352" />
         </label>
-        <label>目标文件夹：
+        <label class="field-label">目标文件夹：
           <select id="imp-folder">${folderOpts}</select>
         </label>
         <button id="btn-do-imp-id" class="btn btn-primary">解析并导入</button>
-        <hr style="border:none;border-top:1px solid #e2e8f0;width:100%;" />
-        <label>或直接上传本地 PDF：
+        <hr style="border:none;border-top:1px solid var(--border);width:100%;" />
+        <label class="field-label">或直接上传本地 PDF：
           <input id="imp-pdf-file" type="file" accept=".pdf" />
         </label>
         <button id="btn-do-imp-pdf" class="btn btn-ghost">上传本地 PDF</button>
@@ -414,6 +444,7 @@ async function selectPaper(paperId) {
 
   $("md-editor").value = state.activePaper.markdown || "";
   renderMarkdownPreview();
+  setMdMode(true);
   renderMarginNotes();
   await loadCompanionChat(paperId);
   await renderPdfForPaper(state.activePaper);
@@ -515,7 +546,6 @@ function redrawAllHighlightOverlays() {
   });
 }
 
-// Text selection inside PDF pages -> show floating popover
 $("pdf-scroll-container").addEventListener("mouseup", () => {
   const sel = window.getSelection();
   const text = sel ? sel.toString().trim() : "";
@@ -629,7 +659,7 @@ function renderMarginNotes() {
   $("margin-count").textContent = String(state.highlights.length);
   const list = $("margin-notes-list");
   if (!state.highlights.length) {
-    list.innerHTML = `<div class="muted" style="padding:8px;">选中 PDF 文本即可高亮或写旁侧笔记。</div>`;
+    list.innerHTML = `<div class="muted" style="padding:8px;">在 PDF 中划选文本即可高亮或添加批注。</div>`;
     return;
   }
   list.innerHTML = state.highlights
@@ -639,8 +669,8 @@ function renderMarginNotes() {
         <div class="section-header" style="margin-bottom:4px;">
           <strong>P.${h.page}</strong>
           <span>
-            <button class="icon-btn btn-edit-hl" data-id="${h.id}" title="编辑批注">✏️</button>
-            <button class="icon-btn btn-del-hl" data-id="${h.id}" title="删除">🗑️</button>
+            <button class="icon-btn btn-edit-hl" data-id="${h.id}" title="编辑批注">${ICONS.edit}</button>
+            <button class="icon-btn btn-del-hl" data-id="${h.id}" title="删除">${ICONS.trash}</button>
           </span>
         </div>
         <div class="margin-quote">“${escapeHtml(h.selected_text.slice(0, 180))}”</div>
@@ -689,7 +719,7 @@ $("btn-assign-folders").addEventListener("click", () => {
   const checkboxes = state.folders
     .map(
       (f) =>
-        `<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+        `<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px;">
           <input type="checkbox" class="chk-pf" value="${f.id}" ${curIds.has(f.id) ? "checked" : ""} style="width:auto;" />
           <span>${escapeHtml(f.name)}</span>
         </label>`
@@ -732,24 +762,32 @@ $("btn-push-zotero").addEventListener("click", async () => {
 // ==================== MARKDOWN NOTES ====================
 function renderMarkdownPreview() {
   const txt = $("md-editor").value;
-  if (window.marked) {
-    $("md-preview").innerHTML = window.marked.parse(txt);
+  const parser = window.marked?.parse || window.marked;
+  if (typeof parser === "function") {
+    $("md-preview").innerHTML = parser(txt || "");
   } else {
     $("md-preview").textContent = txt;
   }
 }
 
-$("btn-md-toggle").addEventListener("click", () => {
-  state.mdPreviewMode = !state.mdPreviewMode;
+function setMdMode(preview) {
+  state.mdPreviewMode = Boolean(preview);
   if (state.mdPreviewMode) {
     renderMarkdownPreview();
     $("md-editor").classList.add("hidden");
     $("md-preview").classList.remove("hidden");
+    $("btn-md-preview-mode")?.classList.add("active");
+    $("btn-md-edit-mode")?.classList.remove("active");
   } else {
     $("md-editor").classList.remove("hidden");
     $("md-preview").classList.add("hidden");
+    $("btn-md-preview-mode")?.classList.remove("active");
+    $("btn-md-edit-mode")?.classList.add("active");
   }
-});
+}
+
+$("btn-md-preview-mode")?.addEventListener("click", () => setMdMode(true));
+$("btn-md-edit-mode")?.addEventListener("click", () => setMdMode(false));
 
 $("btn-save-md").addEventListener("click", async () => {
   if (!state.activePaper) return;
@@ -758,6 +796,7 @@ $("btn-save-md").addEventListener("click", async () => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ content: $("md-editor").value }),
   });
+  renderMarkdownPreview();
   showToast("Markdown 笔记已保存");
 });
 
@@ -774,7 +813,7 @@ async function loadCompanionChat(paperId) {
   const msgs = await api(`/api/papers/${paperId}/companion`);
   const box = $("companion-chat");
   if (!msgs.length) {
-    box.innerHTML = `<div class="muted">选中高亮或直接提问，让 AI 带着你精读这篇论文。</div>`;
+    box.innerHTML = `<div class="muted">选中高亮或直接输入问题，让 AI 结合论文内容为你解析。</div>`;
     return;
   }
   box.innerHTML = msgs
@@ -784,7 +823,7 @@ async function loadCompanionChat(paperId) {
         <div>${escapeHtml(m.content)}</div>
         ${
           m.role === "assistant"
-            ? `<div style="margin-top:6px;"><button class="btn btn-ghost btn-sm btn-append-md" data-txt="${escapeHtml(m.content)}">+ 插入 MD 笔记</button></div>`
+            ? `<div style="margin-top:6px;"><button class="btn btn-ghost btn-sm btn-append-md" data-txt="${escapeHtml(m.content)}">写入 MD 笔记</button></div>`
             : ""
         }
       </div>`
@@ -879,41 +918,46 @@ async function loadRelayTasks(opts = {}) {
 function renderRelayTasks() {
   const list = $("relay-tasks-list");
   if (!state.relayTasks.length) {
-    list.innerHTML = `<div class="empty-state">中转站暂无待处理条目，上传微信转发包或粘贴聊天文本即可开始。</div>`;
+    list.innerHTML = `<div class="empty-state">中转队列暂无待处理条目，上传聊天记录包或粘贴论文链接即可开始。</div>`;
     return;
   }
   const providers = state.config?.ai_providers || [];
-  const folderOpts = `<option value="">(Inbox / 默认)</option>` + state.folders.map((f) => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join("");
+  const folderOpts = `<option value="">自动归类 (Inbox)</option>` + state.folders.map((f) => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join("");
 
   list.innerHTML = state.relayTasks
     .map((t) => {
       const aiOpts = providers
         .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === t.target_ai ? "selected" : ""}>${escapeHtml(p.name)}</option>`)
         .join("");
+      const statusLabel = STATUS_LABELS[t.status] || t.status;
       return `
         <div class="relay-task-card" data-id="${t.id}">
           <div class="task-top">
             <div>
               <div class="task-title">${escapeHtml(t.candidate_title || "未命名条目")}</div>
-              <div class="muted">发送人：${escapeHtml(t.sender || "-")} | 群/来源：${escapeHtml(t.source_group || "-")} ${t.arxiv_id ? "| arXiv:" + escapeHtml(t.arxiv_id) : ""}</div>
+              <div class="task-meta">
+                <span>发送人：${escapeHtml(t.sender || "-")}</span>
+                <span>来源：${escapeHtml(t.source_group || "-")}</span>
+                ${t.arxiv_id ? `<span>arXiv:${escapeHtml(t.arxiv_id)}</span>` : ""}
+              </div>
             </div>
-            <span class="status-badge status-${escapeHtml(t.status)}">${escapeHtml(t.status)}</span>
+            <span class="status-badge status-${escapeHtml(t.status)}">${escapeHtml(statusLabel)}</span>
           </div>
           <div class="task-controls">
             <select class="t-ai select-sm">${aiOpts}</select>
             <select class="t-save select-sm">
               <option value="vault" ${t.save_target === "vault" ? "selected" : ""}>保存到 WeLitHub 仓库</option>
               <option value="zotero" ${t.save_target === "zotero" ? "selected" : ""}>保存到 Zotero</option>
-              <option value="both" ${t.save_target === "both" ? "selected" : ""}>WeLitHub + Zotero</option>
+              <option value="both" ${t.save_target === "both" ? "selected" : ""}>两处同时保存</option>
             </select>
             <select class="t-folder select-sm">${folderOpts}</select>
           </div>
-          <input class="t-prompt" type="text" value="${escapeHtml(t.custom_prompt || "")}" placeholder="可选：给该 AI 的附加提示词（例如：重点总结防御思路）" />
+          <input class="t-prompt" type="text" value="${escapeHtml(t.custom_prompt || "")}" placeholder="可选：给该 AI 的附加提示词（例如：重点总结实验与防御机制）" />
           <div class="row-actions">
-            <button class="btn btn-primary btn-sm btn-dispatch">🚀 转发给 AI 并保存</button>
-            ${t.result_paper_id ? `<button class="btn btn-ghost btn-sm btn-open-paper" data-pid="${t.result_paper_id}">📖 打开精读</button>` : ""}
-            ${t.ai_response ? `<button class="btn btn-ghost btn-sm btn-view-resp">查看 AI 输出 / MCP 指令</button>` : ""}
-            <button class="btn btn-ghost btn-sm btn-del-task">删除</button>
+            <button class="btn btn-primary btn-sm btn-dispatch">${ICONS.send}<span>分发处理</span></button>
+            ${t.result_paper_id ? `<button class="btn btn-ghost btn-sm btn-open-paper" data-pid="${t.result_paper_id}">${ICONS.book}<span>打开精读</span></button>` : ""}
+            ${t.ai_response ? `<button class="btn btn-ghost btn-sm btn-view-resp">${ICONS.doc}<span>查看输出</span></button>` : ""}
+            <button class="btn btn-danger-ghost btn-sm btn-del-task">移除</button>
           </div>
         </div>
       `;
@@ -1017,8 +1061,8 @@ dz.addEventListener("drop", (e) => {
   dz.classList.remove("dragover");
   if (e.dataTransfer.files[0]) handleRelayFileUpload(e.dataTransfer.files[0]);
 });
-$("btn-refresh-relay").addEventListener("click", loadRelayTasks);
-$("relay-status-filter").addEventListener("change", loadRelayTasks);
+$("btn-refresh-relay").addEventListener("click", () => loadRelayTasks());
+$("relay-status-filter").addEventListener("change", () => loadRelayTasks());
 
 // ==================== BOOTSTRAP ====================
 (async function init() {
@@ -1028,7 +1072,8 @@ $("relay-status-filter").addEventListener("change", loadRelayTasks);
     await loadPapers();
     await loadRelayTasks();
     if (state.papers.length > 0) {
-      await selectPaper(state.papers[0].id);
+      const preferred = state.papers.find((p) => p.has_pdf) || state.papers[0];
+      await selectPaper(preferred.id);
     }
   } catch (err) {
     showToast("初始化加载失败: " + (err?.message || String(err)));
