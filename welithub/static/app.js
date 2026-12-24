@@ -1,5 +1,5 @@
-const PDFJS_URL = "/static/vendor/pdfjs/pdf.min.js?v=3";
-const PDFJS_WORKER_URL = "/static/vendor/pdfjs/pdf.worker.min.js?v=3";
+const PDFJS_URL = "/static/vendor/pdfjs/pdf.min.js?v=4";
+const PDFJS_WORKER_URL = "/static/vendor/pdfjs/pdf.worker.min.js?v=4";
 
 let _pdfjsPromise = null;
 async function getPdfJs() {
@@ -48,6 +48,8 @@ const state = {
   relayTasks: [],
   lastRelaySig: "",
   zoom: 1.0,
+  pdfRenderGen: 0,
+  pdfObserver: null,
   pendingSelection: null,
   mdPreviewMode: true,
   companionSelText: "",
@@ -487,23 +489,40 @@ async function renderPdfForPaper(paper) {
 
   empty.classList.add("hidden");
   const pdfUrl = `/api/papers/${paper.id}/pdf`;
+  const renderGen = ++state.pdfRenderGen;
+  if (state.pdfObserver) {
+    state.pdfObserver.disconnect();
+    state.pdfObserver = null;
+  }
+
   try {
     const pdfjsLib = await getPdfJs();
+    if (renderGen !== state.pdfRenderGen) return;
     const pdfDoc = await pdfjsLib.getDocument(pdfUrl).promise;
+    if (renderGen !== state.pdfRenderGen) return;
+
+    const dpr = Math.max(window.devicePixelRatio || 1, 2.25);
+    const outputScale = Math.min(dpr, 3.5);
+    const pageTasks = [];
 
     for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
       const page = await pdfDoc.getPage(pageNum);
+      if (renderGen !== state.pdfRenderGen) return;
       const viewport = page.getViewport({ scale: state.zoom });
+      const cssWidth = Math.floor(viewport.width);
+      const cssHeight = Math.floor(viewport.height);
 
       const pageWrap = document.createElement("div");
       pageWrap.className = "pdf-page-wrap";
       pageWrap.dataset.page = String(pageNum);
-      pageWrap.style.width = `${viewport.width}px`;
-      pageWrap.style.height = `${viewport.height}px`;
+      pageWrap.style.width = `${cssWidth}px`;
+      pageWrap.style.height = `${cssHeight}px`;
 
       const canvas = document.createElement("canvas");
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
+      canvas.width = Math.floor(viewport.width * outputScale);
+      canvas.height = Math.floor(viewport.height * outputScale);
+      canvas.style.width = `${cssWidth}px`;
+      canvas.style.height = `${cssHeight}px`;
       pageWrap.appendChild(canvas);
 
       const hlLayer = document.createElement("div");
@@ -512,20 +531,57 @@ async function renderPdfForPaper(paper) {
 
       const textLayerDiv = document.createElement("div");
       textLayerDiv.className = "textLayer";
-      textLayerDiv.style.setProperty("--scale-factor", String(state.zoom));
+      textLayerDiv.style.setProperty("--scale-factor", String(viewport.scale));
       pageWrap.appendChild(textLayerDiv);
 
       container.appendChild(pageWrap);
-
-      await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-      const textContent = await page.getTextContent();
-      const textLayer = new pdfjsLib.TextLayer({
-        textContentSource: textContent,
-        container: textLayerDiv,
-        viewport,
-      });
-      await textLayer.render();
       drawHighlightsOnPage(pageWrap, pageNum);
+
+      let rendered = false;
+      const renderOnePage = async () => {
+        if (rendered || renderGen !== state.pdfRenderGen) return;
+        rendered = true;
+        const ctx = canvas.getContext("2d", { alpha: false });
+        const transform = outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : null;
+        await page.render({ canvasContext: ctx, transform, viewport }).promise;
+        if (renderGen !== state.pdfRenderGen) return;
+        const textContent = await page.getTextContent();
+        if (renderGen !== state.pdfRenderGen) return;
+        const textLayer = new pdfjsLib.TextLayer({
+          textContentSource: textContent,
+          container: textLayerDiv,
+          viewport,
+        });
+        await textLayer.render();
+      };
+
+      pageTasks.push({ pageWrap, renderOnePage });
+    }
+
+    // Render first 2 pages immediately, lazy-render remaining pages near viewport
+    for (const item of pageTasks.slice(0, 2)) {
+      await item.renderOnePage();
+    }
+
+    if (pageTasks.length > 2) {
+      const obs = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const pg = Number(entry.target.dataset.page);
+            const task = pageTasks[pg - 1];
+            if (task) {
+              obs.unobserve(entry.target);
+              task.renderOnePage().catch(() => {});
+            }
+          }
+        },
+        { root: $("pdf-scroll-container"), rootMargin: "700px 0px" }
+      );
+      state.pdfObserver = obs;
+      for (const item of pageTasks.slice(2)) {
+        obs.observe(item.pageWrap);
+      }
     }
   } catch (err) {
     empty.classList.remove("hidden");
