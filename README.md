@@ -8,7 +8,7 @@
 
 **WeLitHub** is an open-source, self-hosted **Chat Relay Hub + Local MD/PDF Literature Manager** designed for researchers who receive paper recommendations in chat apps (such as WeChat) and want a unified hub to dispatch them to different AI tools (**Antigravity, Claude Code, Codex, DeepSeek, OpenAI, Ollama**), read PDFs with **highlights & margin notes**, co-read with AI, maintain **Markdown notes**, and optionally sync with **Zotero**.
 
-> **Zero-Friction WeChat Direct Forward**: Right inside PC WeChat, select any chat messages, article links, or PDFs -> **Forward -> Forward to other apps -> `WeLitHub 文献中转站`** (`转发 -> 转发到其他应用 -> WeLitHub 文献中转站`). No manual export or copy-pasting needed — forwarded items appear live in the WebUI Relay Hub!
+> **Zero-Friction WeChat Direct Forward**: Right inside PC WeChat, select any chat messages, article links, or PDFs -> click **Forward (`转发`)** -> click **Other Apps (`其他应用`)** -> pick **`WeLitHub 文献中转站`**. No manual export or copy-pasting needed — forwarded items appear live in the WebUI Relay Hub!
 
 ---
 
@@ -28,9 +28,9 @@
 ## Key Features
 
 1. **Chat Relay Hub (中转站)**
-   - Accepts **Windows Share Target** forwards directly from WeChat (`转发 -> 转发到其他应用 -> WeLitHub 文献中转站`), drag-and-drop `.zip` / `.txt` / `.md` / `.pdf` files, or pasted chat logs.
+   - Accepts **Windows Share Target** forwards directly from WeChat (`转发 -> 其他应用 -> WeLitHub 文献中转站`), drag-and-drop `.zip` / `.txt` / `.md` / `.pdf` files, or pasted chat logs.
    - Filters messages by sender (e.g., advisor name) and extracts arXiv IDs, DOIs, WeChat article paper hints, and attached PDFs.
-   - Lets you choose **which AI tool** to forward each item to, attach **custom prompts**, and select **where to save** (`WeLitHub Vault`, `Zotero`, or `Both`).
+   - Lets you choose **which AI tool** to forward each item to, attach **custom prompts**, and select **where to save** (`WeLitHub Vault`, `Zotero`, or `Both`), with optional automatic vault ingestion on incoming shares.
 
 2. **Three-Way AI Integration (全能三通)**
    - **OpenAI-Compatible APIs**: DeepSeek, OpenAI, Gemini (OpenAI endpoint), local Ollama, etc.
@@ -39,15 +39,15 @@
 
 3. **Zotero-Style Local MD+PDF Vault & Reader**
    - **Hierarchical Folder Tree**: Create root/sub-folders, rename, move, delete, and assign papers to multiple folders.
-   - **Offline PDF.js Reader**: Text selection -> multi-color highlights (`yellow`, `green`, `blue`, `pink`), **margin/side notes**, jump-to-page, and one-click export of highlights into Markdown.
+   - **Offline HiDPI PDF.js Reader**: Supersampled 2.25×–3.5× rendering with text selection -> multi-color highlights (`yellow`, `green`, `blue`, `pink`), **margin/side notes**, jump-to-page, and one-click export of highlights into Markdown.
    - **AI Companion Reading**: Chat with any configured AI grounded in the paper's full text, highlights, or selected excerpt, and append replies straight into your Markdown notes.
 
 4. **Optional Zotero 7 Bridge**
-   - Import collections, PDFs, and notes from a local Zotero data directory (`zotero.sqlite`), or push WeLitHub papers + PDFs + rich-text summary notes into Zotero.
+   - Recursively import collections/subcollections, PDFs, and notes from a local Zotero data directory (`zotero.sqlite`), or push WeLitHub papers + PDFs + rich-text summary notes into Zotero.
 
 ---
 
-## Quick Start
+## Quick Start & Deployment
 
 ### 1. Clone & Install
 
@@ -55,10 +55,30 @@
 git clone https://github.com/LeafDot37/WeLitHub.git
 cd WeLitHub
 pip install -r requirements.txt
-cp config.example.json config.json
+cp config.example.json config.json   # Windows PowerShell: Copy-Item config.example.json config.json
 ```
 
-### 2. Run the WebUI
+> **Tip (Keep Personal Vault Separate from Git)**: Set `"data_dir"` in `config.json` (gitignored) to any external folder on your machine (e.g., `D:\\MyLitVault`) so your personal PDFs and notes stay completely independent from the code repository.
+
+### 2. Enable WeChat Direct Forwarding on Windows (`其他应用 -> WeLitHub 文献中转站`)
+
+Cloning the repository alone does **not** automatically register a Windows Share Target. Complete this one-time Windows setup (takes ~5 seconds):
+
+1. **Prerequisites**:
+   - **Windows 10 / 11** with **Developer Mode** enabled (`Settings -> System -> For developers -> Developer Mode`).
+   - **.NET 8+ SDK** installed (`dotnet --version` to verify).
+2. **Register Share Target (choose either option)**:
+   - **Option A (Automatic)**: Simply run `.\start.ps1` below — on first run it checks for `WeLitHub.RelayCollector` and automatically builds & registers it if `.NET 8+` is present.
+   - **Option B (Manual)**:
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File integrations\windows_share_target\register.ps1
+     ```
+     Confirm the output shows `WeLitHub.RelayCollector ... Status: Ok`.
+3. **Use in WeChat PC**:
+   - Select messages/links/PDFs -> right-click **Forward (`转发`)** -> click **Other Apps (`其他应用`)** in the top-right of the forward dialog -> pick **`WeLitHub 文献中转站`** (if not shown immediately, click **Choose an app on your PC (`选择电脑中的应用`)**).
+   - If the WebUI is running, the payload is posted straight into the Relay Hub (auto-refreshed every 2.5s); otherwise it is queued in `<data_dir>/inbox/` and automatically loaded next time you open the WebUI.
+
+### 3. Run the WebUI
 
 - **Windows (PowerShell)**:
   ```powershell
@@ -68,24 +88,7 @@ cp config.example.json config.json
   ```bash
   ./start.sh
   ```
-- Open `http://127.0.0.1:8765` in your browser. On first startup, WeLitHub seeds 2 public demo papers (*ReAct* & *AgentDojo*) and 1 sample relay task so you can test every feature immediately. (Set `WELITHUB_NO_DEMO=1` to start empty.)
-
----
-
-## Windows Share Target Setup (WeChat -> "Forward to Other Apps" -> WeLitHub)
-
-Requires Windows 10/11 with **Developer Mode** enabled and **.NET 8+ SDK** installed:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File integrations\windows_share_target\register.ps1
-```
-
-Once registered:
-1. In WeChat PC, select messages/links/files -> **Forward -> Forward to other apps** (`转发 -> 转发到其他应用`).
-2. Pick **`WeLitHub 文献中转站`**.
-3. If the WebUI is running, the `.zip` / `.txt` / `.pdf` payload is posted straight into the Relay Hub (with live UI auto-refresh); otherwise it is queued in `<data_dir>/inbox/` and automatically loaded next time you open the WebUI.
-
-> **Tip (Keep Personal Vault Separate from Git)**: Set `"data_dir"` in `config.json` (gitignored) to any external folder on your machine (e.g., `D:\\MyLitVault`) so your personal PDFs and notes stay completely independent from the code repository.
+- Open `http://127.0.0.1:8765` in your browser. On first startup, WeLitHub seeds 2 public demo papers (*ReAct* & *AgentDojo*) and 1 sample relay task (*ToolEmu*) so you can test every feature immediately. (Set `WELITHUB_NO_DEMO=1` to start empty.)
 
 ---
 
