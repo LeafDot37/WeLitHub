@@ -10,14 +10,19 @@
 
 同时，WeLitHub 内置了仿 Zotero 文件夹结构的 **MD+PDF 文献管理与精读工作台**，支持 **HiDPI 高清 PDF 划词多色高亮、旁侧批注（Margin Notes）、Markdown 笔记实时预览与编辑、AI 伴读**，并向各类 AI 工具开放标准 **REST API + MCP Server 接口**。
 
+> **微信聊天直接一键转发（无需手动导出文件）**：在 PC 端微信中选中聊天记录、小程序/公众号链接或 PDF 文件 -> 右键 **「转发」->「转发到其他应用」-> 选择「`WeLitHub 文献中转站`」**，即可直接将内容送入 WebUI 中转站并实时刷新显示！
+
 ---
 
-## 界面预览
+## 界面与工作流实例
 
-### 1. 聊天文献中转站（微信转发直达 -> 过滤解析 -> 按条分发 AI 与保存目标）
+### 1. 微信聊天直接转发工作流（转发 -> 转发到其他应用 -> WeLitHub 文献中转站）
+![微信聊天一键转发至 WeLitHub 工作流](./docs/images/wechat-share-flow.png)
+
+### 2. 聊天文献中转站（实时入站 -> 过滤解析 -> 按条分发 AI 与保存目标）
 ![WeLitHub 中转站](./docs/images/relay-hub.png)
 
-### 2. 自建 MD + PDF 文献库与三栏精读工作台（HiDPI PDF 渲染 + 高亮批注 + Markdown 笔记）
+### 3. 自建 MD + PDF 文献库与三栏精读工作台（HiDPI PDF 渲染 + 高亮批注 + Markdown 笔记）
 ![WeLitHub 文献库与精读](./docs/images/vault-reader.png)
 
 ---

@@ -8,14 +8,19 @@
 
 **WeLitHub** is an open-source, self-hosted **Chat Relay Hub + Local MD/PDF Literature Manager** designed for researchers who receive paper recommendations in chat apps (such as WeChat) and want a unified hub to dispatch them to different AI tools (**Antigravity, Claude Code, Codex, DeepSeek, OpenAI, Ollama**), read PDFs with **highlights & margin notes**, co-read with AI, maintain **Markdown notes**, and optionally sync with **Zotero**.
 
+> **Zero-Friction WeChat Direct Forward**: Right inside PC WeChat, select any chat messages, article links, or PDFs -> **Forward -> Forward to other apps -> `WeLitHub 文献中转站`** (`转发 -> 转发到其他应用 -> WeLitHub 文献中转站`). No manual export or copy-pasting needed — forwarded items appear live in the WebUI Relay Hub!
+
 ---
 
 ## Screenshots
 
-### 1. Chat Relay Hub (Forward -> Parse -> Dispatch to AI & Vault/Zotero)
+### 1. Direct WeChat Forward Workflow (`Forward -> Other Apps -> WeLitHub`)
+![Direct WeChat Forward Workflow](./docs/images/wechat-share-flow.png)
+
+### 2. Chat Relay Hub (Filter -> Parse -> Dispatch to AI & Vault/Zotero)
 ![WeLitHub Chat Relay Hub](./docs/images/relay-hub.png)
 
-### 2. Local MD+PDF Literature Vault & 3-Pane HiDPI Reader
+### 3. Local MD+PDF Literature Vault & 3-Pane HiDPI Reader
 ![WeLitHub Literature Vault & PDF Reader](./docs/images/vault-reader.png)
 
 ---
