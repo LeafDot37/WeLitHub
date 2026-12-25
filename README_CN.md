@@ -1,10 +1,24 @@
+<p align="center">
+  <img src="./welithub/static/logo.svg" width="56" alt="WeLitHub Logo" />
+</p>
+
 # WeLitHub — 聊天论文中转站与本地文献精读工作台
 
 [English README](./README.md)
 
 **WeLitHub** 是一个开箱即用的开源本地文献中转与精读工具。你可以把微信群里导师/同学转发的论文、小程序链接、`.zip` 聊天记录包先统一转发到 **WeLitHub WebUI 中转站**，在中转站里自由选择要分发的 **AI 工具**（**Antigravity / Claude Code / Codex / DeepSeek / OpenAI / Ollama**）、附加自定义提示词，并选择保存到 **自建 MD+PDF 仓库** 或 **Zotero 本地库**。
 
-同时，WeLitHub 内置了仿 Zotero 文件夹结构的 **MD+PDF 文献管理与精读工作台**，支持 **PDF 划词多色高亮、旁侧批注（Margin Notes）、Markdown 笔记编辑与预览、AI 伴读**，并向各类 AI 工具开放标准 **REST API + MCP Server 接口**。
+同时，WeLitHub 内置了仿 Zotero 文件夹结构的 **MD+PDF 文献管理与精读工作台**，支持 **HiDPI 高清 PDF 划词多色高亮、旁侧批注（Margin Notes）、Markdown 笔记实时预览与编辑、AI 伴读**，并向各类 AI 工具开放标准 **REST API + MCP Server 接口**。
+
+---
+
+## 界面预览
+
+### 1. 聊天文献中转站（微信转发直达 -> 过滤解析 -> 按条分发 AI 与保存目标）
+![WeLitHub 中转站](./docs/images/relay-hub.png)
+
+### 2. 自建 MD + PDF 文献库与三栏精读工作台（HiDPI PDF 渲染 + 高亮批注 + Markdown 笔记）
+![WeLitHub 文献库与精读](./docs/images/vault-reader.png)
 
 ---
 
@@ -66,7 +80,9 @@ powershell -ExecutionPolicy Bypass -File integrations\windows_share_target\regis
 注册成功后：
 1. 在 PC 端微信选中聊天消息/链接/文件 -> 右键 **「转发」->「转发到其他应用」**。
 2. 选择 **`WeLitHub 文献中转站`**。
-3. 若 WebUI 正在运行，数据会直接推送到中转队列；若 WebUI 未启动，会暂存到 `data/inbox/`，下次打开 WebUI 时自动加载。
+3. 若 WebUI 正在运行，数据会直接推送到中转队列（前端自动轮询实时刷新）；若 WebUI 未启动，会暂存到 `<data_dir>/inbox/`，下次打开 WebUI 时自动加载。
+
+> **建议（个人文献库与代码仓库完全独立）**：在已忽略的 `config.json` 中将 `"data_dir"` 指向仓库外的独立目录（例如 `D:\\MyLitVault`），即可实现代码仓库干净开源、个人 PDF 与笔记完全本地独立存储。
 
 ---
 

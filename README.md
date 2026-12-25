@@ -1,8 +1,22 @@
+<p align="center">
+  <img src="./welithub/static/logo.svg" width="56" alt="WeLitHub Logo" />
+</p>
+
 # WeLitHub — Chat-to-Paper Relay Hub & Local Literature Studio
 
 [中文说明 (README_CN.md)](./README_CN.md)
 
 **WeLitHub** is an open-source, self-hosted **Chat Relay Hub + Local MD/PDF Literature Manager** designed for researchers who receive paper recommendations in chat apps (such as WeChat) and want a unified hub to dispatch them to different AI tools (**Antigravity, Claude Code, Codex, DeepSeek, OpenAI, Ollama**), read PDFs with **highlights & margin notes**, co-read with AI, maintain **Markdown notes**, and optionally sync with **Zotero**.
+
+---
+
+## Screenshots
+
+### 1. Chat Relay Hub (Forward -> Parse -> Dispatch to AI & Vault/Zotero)
+![WeLitHub Chat Relay Hub](./docs/images/relay-hub.png)
+
+### 2. Local MD+PDF Literature Vault & 3-Pane HiDPI Reader
+![WeLitHub Literature Vault & PDF Reader](./docs/images/vault-reader.png)
 
 ---
 
@@ -64,7 +78,9 @@ powershell -ExecutionPolicy Bypass -File integrations\windows_share_target\regis
 Once registered:
 1. In WeChat PC, select messages/links/files -> **Forward -> Forward to other apps** (`转发 -> 转发到其他应用`).
 2. Pick **`WeLitHub 文献中转站`**.
-3. If the WebUI is running, the `.zip` / `.txt` / `.pdf` payload is posted straight into the Relay Hub; otherwise it is queued in `data/inbox/` and automatically loaded next time you open the WebUI.
+3. If the WebUI is running, the `.zip` / `.txt` / `.pdf` payload is posted straight into the Relay Hub (with live UI auto-refresh); otherwise it is queued in `<data_dir>/inbox/` and automatically loaded next time you open the WebUI.
+
+> **Tip (Keep Personal Vault Separate from Git)**: Set `"data_dir"` in `config.json` (gitignored) to any external folder on your machine (e.g., `D:\\MyLitVault`) so your personal PDFs and notes stay completely independent from the code repository.
 
 ---
 
